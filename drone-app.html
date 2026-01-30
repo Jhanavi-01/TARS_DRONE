@@ -1,0 +1,2872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TARS - Drone Control Panel</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Anton&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg-dark: #0a0e17;
+            --bg-navy: #0d1321;
+            --bg-card: #111827;
+            --bg-card-hover: #1a2236;
+            --red: #ef4444;
+            --red-bright: #ff3b3b;
+            --red-glow: rgba(239, 68, 68, 0.5);
+            --red-dim: rgba(239, 68, 68, 0.15);
+            --cyan: #22d3ee;
+            --cyan-glow: rgba(34, 211, 238, 0.3);
+            --green: #22c55e;
+            --green-glow: rgba(34, 197, 94, 0.3);
+            --yellow: #eab308;
+            --yellow-glow: rgba(234, 179, 8, 0.3);
+            --orange: #f97316;
+            --white: #ffffff;
+            --gray: #64748b;
+            --gray-light: #94a3b8;
+            --border: rgba(255, 255, 255, 0.08);
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-dark);
+            color: var(--white);
+            line-height: 1.6;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: var(--red); border-radius: 3px; }
+
+        /* Ambient */
+        .ambient {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 0; overflow: hidden;
+        }
+        .ambient::before {
+            content: ''; position: absolute; top: -20%; right: -10%;
+            width: 60%; height: 60%;
+            background: radial-gradient(circle, var(--red-glow) 0%, transparent 60%);
+            filter: blur(120px); opacity: 0.25;
+        }
+        .ambient::after {
+            content: ''; position: absolute; bottom: -20%; left: -10%;
+            width: 50%; height: 50%;
+            background: radial-gradient(circle, var(--cyan-glow) 0%, transparent 60%);
+            filter: blur(100px); opacity: 0.15;
+        }
+
+        .grid-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none; z-index: 0;
+        }
+
+        /* Top Bar */
+        .top-bar {
+            position: fixed; top: 0; left: 0; width: 100%;
+            z-index: 1000; padding: 1rem 2rem;
+            background: rgba(10, 14, 23, 0.9);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between;
+        }
+
+        .top-bar-left { display: flex; align-items: center; gap: 1.5rem; }
+
+        .back-btn {
+            display: flex; align-items: center; gap: 0.5rem;
+            text-decoration: none; color: var(--gray-light);
+            font-size: 0.8rem; font-weight: 500;
+            letter-spacing: 0.05em; transition: all 0.3s;
+            padding: 0.5rem 1rem; border: 1px solid var(--border);
+            border-radius: 6px; background: transparent;
+            cursor: pointer;
+        }
+        .back-btn:hover { color: var(--white); border-color: var(--red); }
+
+        .top-bar-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.4rem; letter-spacing: 0.1em; color: var(--red);
+        }
+
+        .top-bar-right { display: flex; align-items: center; gap: 1.5rem; }
+
+        .system-time {
+            font-size: 0.75rem; color: var(--gray);
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.05em;
+        }
+
+        .connection-status {
+            display: flex; align-items: center; gap: 0.5rem;
+            font-size: 0.7rem; color: var(--green);
+            text-transform: uppercase; letter-spacing: 0.1em;
+        }
+        .connection-dot {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 10px var(--green-glow);
+            animation: blink 2s ease-in-out infinite;
+        }
+        @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+        /* Main Layout */
+        .app-layout {
+            display: grid;
+            grid-template-columns: 280px 1fr 300px;
+            gap: 1.5rem;
+            padding: 5.5rem 2rem 2rem;
+            min-height: 100vh;
+            position: relative; z-index: 1;
+        }
+
+        /* Left Panel - Mode Controls */
+        .panel {
+            background: rgba(17, 24, 39, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            backdrop-filter: blur(10px);
+        }
+
+        .panel-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.1rem; letter-spacing: 0.1em;
+            color: var(--gray-light); margin-bottom: 1.25rem;
+            text-transform: uppercase;
+            display: flex; align-items: center; gap: 0.5rem;
+        }
+
+        .panel-title::before {
+            content: ''; width: 3px; height: 16px;
+            background: var(--red); border-radius: 2px;
+        }
+
+        .mode-card {
+            padding: 1.25rem;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            margin-bottom: 0.75rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+            background: transparent;
+        }
+        .mode-card::before {
+            content: ''; position: absolute;
+            top: 0; left: 0; width: 3px; height: 100%;
+            background: var(--gray); border-radius: 0 2px 2px 0;
+            transition: all 0.3s;
+        }
+        .mode-card:hover {
+            border-color: rgba(255, 255, 255, 0.15);
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .mode-card.active {
+            border-color: rgba(239, 68, 68, 0.4);
+            background: rgba(239, 68, 68, 0.05);
+        }
+        .mode-card.active::before { background: var(--red); width: 3px; }
+
+        .mode-card.active-green { border-color: rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.05); }
+        .mode-card.active-green::before { background: var(--green); }
+
+        .mode-card.active-yellow { border-color: rgba(234, 179, 8, 0.4); background: rgba(234, 179, 8, 0.05); }
+        .mode-card.active-yellow::before { background: var(--yellow); }
+
+        .mode-card.active-red { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.05); }
+        .mode-card.active-red::before { background: var(--red); }
+
+        .mode-header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 0.5rem;
+        }
+        .mode-name {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.1rem; letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .mode-indicator {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: var(--gray); transition: all 0.3s;
+        }
+        .mode-card.active-green .mode-indicator { background: var(--green); box-shadow: 0 0 12px var(--green-glow); }
+        .mode-card.active-yellow .mode-indicator { background: var(--yellow); box-shadow: 0 0 12px var(--yellow-glow); }
+        .mode-card.active-red .mode-indicator { background: var(--red); box-shadow: 0 0 12px var(--red-glow); }
+
+        .mode-desc {
+            font-size: 0.75rem; color: var(--gray);
+            line-height: 1.5;
+        }
+
+        /* Mode Status Summary */
+        .mode-status-box {
+            margin-top: 1.5rem;
+            padding: 1rem;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.2);
+        }
+        .mode-status-label {
+            font-size: 0.65rem; color: var(--gray);
+            text-transform: uppercase; letter-spacing: 0.15em;
+            margin-bottom: 0.5rem;
+        }
+        .mode-status-value {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.3rem; letter-spacing: 0.05em;
+        }
+        .mode-status-value.status-static { color: var(--green); }
+        .mode-status-value.status-traffic { color: var(--yellow); }
+        .mode-status-value.status-emergency { color: var(--red); }
+
+        .mode-status-detail {
+            font-size: 0.7rem; color: var(--gray);
+            margin-top: 0.25rem;
+        }
+
+        /* Center Panel - Drone Visualization */
+        .center-panel {
+            display: flex; flex-direction: column; gap: 1.5rem;
+        }
+
+        .viz-panel {
+            flex: 1;
+            background: rgba(17, 24, 39, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 2rem;
+            position: relative;
+            overflow: hidden;
+            min-height: 420px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Drone Scene */
+        .drone-scene {
+            width: 100%; height: 100%;
+            position: relative;
+        }
+
+        /* Road / Ground */
+        .road {
+            position: absolute;
+            bottom: 0; left: 0; width: 100%;
+            height: 80px;
+            background: linear-gradient(180deg, transparent 0%, rgba(30, 40, 60, 0.6) 30%, rgba(40, 50, 70, 0.8) 100%);
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .road-line {
+            position: absolute;
+            bottom: 35px; left: 0; width: 100%;
+            height: 2px;
+            background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.15) 0px, rgba(255, 255, 255, 0.15) 30px, transparent 30px, transparent 60px);
+        }
+        .road-lines-moving {
+            animation: roadMove 2s linear infinite;
+        }
+        @keyframes roadMove {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-60px); }
+        }
+
+        /* Ambulance */
+        .ambulance {
+            position: absolute;
+            bottom: 45px; left: 15%;
+            transition: left 1s ease-in-out;
+        }
+        .ambulance svg { width: 120px; height: 60px; }
+
+        /* Drone in Scene */
+        .scene-drone {
+            position: absolute;
+            bottom: 130px; left: 15%;
+            transition: all 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+            filter: drop-shadow(0 0 20px var(--red-glow));
+        }
+        .scene-drone svg { width: 100px; height: 45px; }
+
+        .scene-drone.docked {
+            left: 16.5%;
+            bottom: 98px;
+            filter: drop-shadow(0 0 8px var(--red-glow));
+        }
+        .scene-drone.deployed {
+            left: 65%;
+            bottom: 200px;
+        }
+        .scene-drone.hovering {
+            animation: hover 2s ease-in-out infinite;
+        }
+        .scene-drone.returning {
+            left: 16.5%;
+            bottom: 98px;
+        }
+
+        @keyframes hover {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-12px); }
+        }
+
+        /* Propeller spin */
+        .prop-spin {
+            animation: propSpin 0.1s linear infinite;
+            transform-origin: center;
+        }
+        @keyframes propSpin {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+
+        /* Connection line between drone and ambulance */
+        .connection-line-viz {
+            position: absolute;
+            bottom: 155px;
+            left: 20%;
+            width: 0;
+            height: 1px;
+            background: linear-gradient(90deg, var(--cyan), transparent);
+            transition: all 1.5s ease;
+            opacity: 0;
+        }
+        .connection-line-viz.active {
+            width: 48%;
+            opacity: 0.5;
+        }
+
+        /* Distance marker */
+        .distance-marker {
+            position: absolute;
+            bottom: 165px;
+            left: 42%;
+            font-size: 0.65rem;
+            color: var(--cyan);
+            opacity: 0;
+            transition: all 0.5s;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.05em;
+            text-shadow: 0 0 10px var(--cyan-glow);
+        }
+        .distance-marker.visible { opacity: 1; }
+
+        /* Altitude line */
+        .altitude-line {
+            position: absolute;
+            right: 28%;
+            bottom: 80px;
+            width: 1px; height: 0;
+            background: linear-gradient(180deg, var(--red), transparent);
+            transition: all 1.5s ease;
+            opacity: 0;
+        }
+        .altitude-line.active {
+            height: 125px;
+            opacity: 0.4;
+        }
+        .altitude-label {
+            position: absolute;
+            right: 24%;
+            bottom: 140px;
+            font-size: 0.6rem;
+            color: var(--red);
+            opacity: 0;
+            transition: all 0.5s;
+            font-variant-numeric: tabular-nums;
+        }
+        .altitude-label.visible { opacity: 0.7; }
+
+        /* Status label overlay */
+        .scene-status {
+            position: absolute;
+            top: 1.5rem; left: 1.5rem;
+            display: flex; align-items: center; gap: 0.75rem;
+        }
+        .scene-status-dot {
+            width: 10px; height: 10px; border-radius: 50%;
+            transition: all 0.3s;
+        }
+        .scene-status-dot.green { background: var(--green); box-shadow: 0 0 15px var(--green-glow); }
+        .scene-status-dot.yellow { background: var(--yellow); box-shadow: 0 0 15px var(--yellow-glow); animation: blink 1s ease-in-out infinite; }
+        .scene-status-dot.red { background: var(--red); box-shadow: 0 0 15px var(--red-glow); animation: blink 0.5s ease-in-out infinite; }
+
+        .scene-status-text {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1rem; letter-spacing: 0.15em;
+            text-transform: uppercase;
+        }
+
+        .scene-mode-badge {
+            position: absolute;
+            top: 1.5rem; right: 1.5rem;
+            padding: 0.4rem 1rem;
+            border-radius: 20px;
+            font-size: 0.65rem;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+        .badge-static { background: rgba(34, 197, 94, 0.15); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.3); }
+        .badge-traffic { background: rgba(234, 179, 8, 0.15); color: var(--yellow); border: 1px solid rgba(234, 179, 8, 0.3); }
+        .badge-emergency { background: rgba(239, 68, 68, 0.15); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+        /* Bottom Info Strip */
+        .info-strip {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1rem;
+        }
+        .info-card {
+            background: rgba(17, 24, 39, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.25rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        .info-card::after {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0;
+            width: 100%; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+            opacity: 0.3;
+        }
+        .info-icon {
+            margin-bottom: 0.5rem;
+            color: var(--gray);
+        }
+        .info-label {
+            font-size: 0.6rem; color: var(--gray);
+            text-transform: uppercase; letter-spacing: 0.15em;
+            margin-bottom: 0.35rem;
+        }
+        .info-value {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 2rem; letter-spacing: 0.05em;
+            font-variant-numeric: tabular-nums;
+        }
+        .info-unit {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.7rem;
+            color: var(--gray);
+            margin-left: 2px;
+        }
+
+        /* Right Panel - Telemetry */
+        .telemetry-grid { display: flex; flex-direction: column; gap: 1rem; }
+
+        .telemetry-card {
+            background: rgba(17, 24, 39, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.25rem;
+            position: relative;
+        }
+
+        .telem-header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 0.75rem;
+        }
+        .telem-label {
+            font-size: 0.65rem; color: var(--gray);
+            text-transform: uppercase; letter-spacing: 0.15em;
+        }
+        .telem-icon { color: var(--gray); }
+
+        .telem-value {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 2.5rem; letter-spacing: 0.03em;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        .telem-unit {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.75rem; color: var(--gray);
+            margin-left: 3px;
+        }
+
+        /* Battery bar */
+        .battery-bar-container {
+            margin-top: 0.75rem;
+            width: 100%; height: 6px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .battery-bar {
+            height: 100%; border-radius: 3px;
+            transition: width 0.5s ease, background 0.5s;
+            width: 100%;
+        }
+        .battery-bar.high { background: linear-gradient(90deg, var(--green), #4ade80); }
+        .battery-bar.medium { background: linear-gradient(90deg, var(--yellow), var(--orange)); }
+        .battery-bar.low { background: linear-gradient(90deg, var(--red), var(--red-bright)); animation: batteryPulse 1s ease-in-out infinite; }
+        @keyframes batteryPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        .battery-warning {
+            display: none;
+            align-items: center; gap: 0.5rem;
+            margin-top: 0.5rem;
+            font-size: 0.7rem; color: var(--red);
+            animation: blink 0.8s ease-in-out infinite;
+        }
+        .battery-warning.visible { display: flex; }
+
+        /* Signal bars */
+        .signal-bars {
+            display: flex; align-items: flex-end; gap: 2px;
+            height: 16px;
+        }
+        .signal-bar {
+            width: 3px; border-radius: 1px;
+            background: var(--green);
+            transition: all 0.3s;
+        }
+        .signal-bar:nth-child(1) { height: 4px; }
+        .signal-bar:nth-child(2) { height: 7px; }
+        .signal-bar:nth-child(3) { height: 10px; }
+        .signal-bar:nth-child(4) { height: 14px; }
+        .signal-bar.weak { background: var(--red); }
+
+        /* Activity Log */
+        .log-panel {
+            background: rgba(17, 24, 39, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.25rem;
+            flex: 1;
+            min-height: 120px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .log-panel::-webkit-scrollbar { width: 3px; }
+        .log-panel::-webkit-scrollbar-thumb { background: var(--gray); border-radius: 2px; }
+
+        .log-entry {
+            font-size: 0.7rem;
+            padding: 0.3rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            display: flex; gap: 0.75rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .log-time { color: var(--gray); white-space: nowrap; }
+        .log-msg { color: var(--gray-light); }
+        .log-msg.log-warn { color: var(--yellow); }
+        .log-msg.log-error { color: var(--red); }
+        .log-msg.log-success { color: var(--green); }
+
+        /* Map Container - dark bg prevents white flash on zoom */
+        .map-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 420px;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #1a1a2e;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+            min-height: 420px;
+            border-radius: 10px;
+            z-index: 1;
+            background: #1a1a2e;
+        }
+        .leaflet-container {
+            background: #1a1a2e !important;
+        }
+        .leaflet-tile-pane {
+            background: #1a1a2e;
+        }
+
+        /* Picture-in-Picture drone scene */
+        .pip-scene {
+            position: absolute;
+            bottom: 12px;
+            left: 12px;
+            width: 220px;
+            height: 140px;
+            background: rgba(10, 14, 23, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 8px;
+            z-index: 500;
+            overflow: hidden;
+            backdrop-filter: blur(12px);
+            cursor: grab;
+            transition: box-shadow 0.3s;
+        }
+        .pip-scene:hover {
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.2);
+        }
+        .pip-scene .drone-scene {
+            transform: scale(0.42);
+            transform-origin: top left;
+            width: 240%;
+            height: 240%;
+        }
+
+
+        /* Map marker styles are injected via JS divIcon + dynamic <style> tag */
+
+        /* Route info overlay */
+        .route-info {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            background: rgba(10, 14, 23, 0.92);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            z-index: 500;
+            backdrop-filter: blur(12px);
+            min-width: 160px;
+        }
+        .route-info-label {
+            font-size: 0.6rem;
+            color: var(--gray);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            margin-bottom: 0.3rem;
+        }
+        .route-info-value {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.4rem;
+            letter-spacing: 0.03em;
+            color: var(--cyan);
+        }
+        .route-info-distance {
+            font-size: 0.7rem;
+            color: var(--gray-light);
+            margin-top: 0.15rem;
+        }
+        .route-info-dest {
+            font-size: 0.65rem;
+            color: var(--gray);
+            margin-top: 0.4rem;
+            border-top: 1px solid var(--border);
+            padding-top: 0.4rem;
+        }
+
+        /* Hospital list panel */
+        .hospital-list-panel {
+            background: rgba(17, 24, 39, 0.5);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1rem;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .hospital-list-panel::-webkit-scrollbar { width: 3px; }
+        .hospital-list-panel::-webkit-scrollbar-thumb { background: var(--gray); border-radius: 2px; }
+        .hospital-list-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 0.9rem;
+            letter-spacing: 0.1em;
+            color: var(--gray-light);
+            margin-bottom: 0.75rem;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .hospital-list-title::before {
+            content: '';
+            width: 3px;
+            height: 14px;
+            background: var(--cyan);
+            border-radius: 2px;
+        }
+        .hospital-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.6rem 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            margin-bottom: 0.5rem;
+            cursor: pointer;
+            transition: all 0.25s;
+        }
+        .hospital-item:hover {
+            border-color: rgba(34, 211, 238, 0.3);
+            background: rgba(34, 211, 238, 0.04);
+        }
+        .hospital-item.selected {
+            border-color: rgba(34, 211, 238, 0.5);
+            background: rgba(34, 211, 238, 0.08);
+        }
+        .hospital-item-info {
+            flex: 1;
+            min-width: 0;
+        }
+        .hospital-item-name {
+            font-size: 0.75rem;
+            color: var(--white);
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .hospital-item-dist {
+            font-size: 0.65rem;
+            color: var(--gray);
+            margin-top: 0.1rem;
+        }
+        .hospital-item-route {
+            font-size: 0.6rem;
+            color: var(--cyan);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            padding: 0.25rem 0.5rem;
+            border: 1px solid rgba(34, 211, 238, 0.3);
+            border-radius: 4px;
+            background: transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+            margin-left: 0.5rem;
+        }
+        .hospital-item-route:hover {
+            background: rgba(34, 211, 238, 0.1);
+        }
+
+        /* Hide Leaflet routing machine default panel */
+        .leaflet-routing-container {
+            display: none !important;
+        }
+
+        /* LiDAR scan overlay on map */
+        .lidar-ring {
+            border: 2px solid rgba(34, 211, 238, 0.5);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(34, 211, 238, 0.06) 0%, transparent 70%);
+            animation: lidarSweep 2.5s ease-out infinite;
+            pointer-events: none;
+        }
+        @keyframes lidarSweep {
+            0% { transform: scale(0.3); opacity: 0.9; }
+            100% { transform: scale(1); opacity: 0; }
+        }
+        .lidar-ring-2 { animation-delay: 0.8s; }
+        .lidar-ring-3 { animation-delay: 1.6s; }
+
+        .obstacle-marker-dot {
+            border-radius: 50%;
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+            animation: obstaclePulse 1.5s ease-in-out infinite;
+            pointer-events: none;
+        }
+        @keyframes obstaclePulse {
+            0%, 100% { opacity: 0.9; }
+            50% { opacity: 0.4; }
+        }
+
+        .lidar-status-overlay {
+            position: absolute;
+            top: 60px;
+            left: 12px;
+            background: rgba(10, 14, 23, 0.88);
+            border: 1px solid rgba(34, 211, 238, 0.25);
+            border-radius: 8px;
+            padding: 0.5rem 0.75rem;
+            z-index: 500;
+            backdrop-filter: blur(10px);
+            display: none;
+        }
+        .lidar-status-label {
+            font-size: 0.55rem;
+            color: var(--cyan);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            margin-bottom: 0.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .lidar-status-label::before {
+            content: '';
+            width: 5px;
+            height: 5px;
+            background: var(--cyan);
+            border-radius: 50%;
+            box-shadow: 0 0 6px var(--cyan-glow);
+            animation: blink 1.5s ease-in-out infinite;
+        }
+        .lidar-status-value {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1rem;
+            letter-spacing: 0.05em;
+            color: var(--white);
+        }
+        .lidar-obstacles-count {
+            font-size: 0.6rem;
+            color: var(--gray);
+            margin-top: 0.1rem;
+        }
+
+        /* Traffic Direction Panel (bottom-left of map) */
+        .traffic-dir-panel {
+            position: absolute;
+            bottom: 12px;
+            left: 246px;
+            background: rgba(10, 14, 23, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 8px;
+            padding: 0.6rem 0.8rem;
+            z-index: 500;
+            backdrop-filter: blur(12px);
+            display: none;
+            min-width: 180px;
+        }
+        .traffic-dir-title {
+            font-size: 0.5rem;
+            color: var(--gray);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            margin-bottom: 0.4rem;
+            text-align: center;
+        }
+        .traffic-dir-arrows {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+        }
+        .traffic-dir-arrow {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.2rem;
+            padding: 0.3rem 0.5rem;
+            border-radius: 6px;
+            transition: all 0.3s;
+        }
+        .traffic-dir-arrow.active {
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+        .traffic-dir-arrow.inactive {
+            opacity: 0.3;
+            border: 1px solid transparent;
+        }
+        .traffic-dir-arrow svg {
+            transition: all 0.3s;
+        }
+        .traffic-dir-arrow.active svg {
+            filter: drop-shadow(0 0 4px var(--red-glow));
+        }
+        .traffic-dir-arrow-label {
+            font-size: 0.5rem;
+            color: var(--gray-light);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+        .traffic-dir-arrow.active .traffic-dir-arrow-label {
+            color: var(--red);
+        }
+        .traffic-dir-msg {
+            font-size: 0.55rem;
+            color: var(--yellow);
+            text-align: center;
+            margin-top: 0.35rem;
+            letter-spacing: 0.05em;
+            animation: blink 1s ease-in-out infinite;
+        }
+
+        /* Dark theme Leaflet overrides */
+        .leaflet-control-zoom a {
+            background: rgba(10, 14, 23, 0.9) !important;
+            color: var(--gray-light) !important;
+            border-color: var(--border) !important;
+        }
+        .leaflet-control-zoom a:hover {
+            background: rgba(17, 24, 39, 0.95) !important;
+            color: var(--white) !important;
+        }
+        .leaflet-control-attribution {
+            background: rgba(10, 14, 23, 0.7) !important;
+            color: var(--gray) !important;
+            font-size: 0.55rem !important;
+        }
+        .leaflet-control-attribution a {
+            color: var(--gray) !important;
+        }
+        .leaflet-popup-content-wrapper {
+            background: rgba(10, 14, 23, 0.95) !important;
+            color: var(--white) !important;
+            border: 1px solid var(--border);
+            border-radius: 8px !important;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
+        }
+        .leaflet-popup-tip {
+            background: rgba(10, 14, 23, 0.95) !important;
+        }
+        .leaflet-popup-content {
+            font-family: 'Inter', sans-serif !important;
+            font-size: 0.8rem !important;
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .app-layout {
+                grid-template-columns: 240px 1fr 260px;
+                gap: 1rem;
+            }
+        }
+
+        @media (max-width: 1024px) {
+            .app-layout {
+                grid-template-columns: 1fr;
+                padding: 5rem 1rem 1rem;
+            }
+            .viz-panel { min-height: 350px; }
+            .info-strip { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (max-width: 768px) {
+            .top-bar { padding: 0.75rem 1rem; }
+            .info-strip { grid-template-columns: 1fr 1fr; }
+            .top-bar-right .system-time { display: none; }
+        }
+
+        /* ===================== 3D Model Section ===================== */
+        .model-section {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            background: var(--bg-dark);
+            border-top: 1px solid var(--border);
+            overflow: hidden;
+        }
+        .model-section-header {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1.25rem 2rem;
+            background: linear-gradient(180deg, rgba(10,14,23,0.95) 0%, rgba(10,14,23,0.6) 70%, transparent 100%);
+            pointer-events: none;
+        }
+        .model-section-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.8rem;
+            letter-spacing: 3px;
+            color: var(--white);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .model-section-title .title-accent {
+            color: var(--red);
+        }
+        .model-section-title .title-dot {
+            width: 8px; height: 8px;
+            background: var(--red);
+            border-radius: 50%;
+            animation: titlePulse 2s ease-in-out infinite;
+        }
+        @keyframes titlePulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--red-glow); }
+            50% { opacity: 0.4; box-shadow: 0 0 2px var(--red-glow); }
+        }
+        .model-section-subtitle {
+            font-size: 0.7rem;
+            color: var(--gray);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .model-controls {
+            pointer-events: all;
+            display: flex;
+            gap: 8px;
+        }
+        .model-btn {
+            background: rgba(255,255,255,0.06);
+            border: 1px solid var(--border);
+            color: var(--gray-light);
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+        .model-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: var(--white);
+            border-color: rgba(255,255,255,0.2);
+        }
+        .model-btn.active {
+            background: rgba(239,68,68,0.15);
+            border-color: var(--red);
+            color: var(--red);
+        }
+        .model-controls-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 3px 4px 3px 10px;
+        }
+        .model-controls-label {
+            font-size: 0.6rem;
+            color: var(--gray);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-right: 4px;
+            white-space: nowrap;
+        }
+        .model-controls-group .view-btn {
+            border: none;
+            background: rgba(255,255,255,0.04);
+            padding: 4px 10px;
+            font-size: 0.65rem;
+        }
+        .model-controls-group .view-btn:hover {
+            background: rgba(239,68,68,0.15);
+            color: var(--red);
+        }
+        .model-controls-group .view-btn.active {
+            background: rgba(239,68,68,0.15);
+            color: var(--red);
+            border: none;
+        }
+        .model-controls-divider {
+            width: 1px;
+            height: 20px;
+            background: var(--border);
+        }
+        #modelCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            cursor: grab;
+        }
+        #modelCanvas:active {
+            cursor: grabbing;
+        }
+        .model-loading {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 5;
+            text-align: center;
+            color: var(--gray-light);
+            font-size: 0.85rem;
+        }
+        .model-loading .model-spinner {
+            width: 36px; height: 36px;
+            border: 3px solid rgba(255,255,255,0.08);
+            border-top-color: var(--red);
+            border-radius: 50%;
+            animation: modelSpin 0.9s linear infinite;
+            margin: 0 auto 12px;
+        }
+        .model-loading .model-pct {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.4rem;
+            letter-spacing: 2px;
+            color: var(--white);
+            margin-top: 4px;
+        }
+        @keyframes modelSpin {
+            to { transform: rotate(360deg); }
+        }
+        .model-info-bar {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1rem 2rem;
+            background: linear-gradient(0deg, rgba(10,14,23,0.95) 0%, rgba(10,14,23,0.6) 70%, transparent 100%);
+            pointer-events: none;
+        }
+        .model-info-left {
+            display: flex;
+            gap: 24px;
+        }
+        .model-stat {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .model-stat-label {
+            font-size: 0.6rem;
+            color: var(--gray);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+        }
+        .model-stat-value {
+            font-size: 0.85rem;
+            color: var(--gray-light);
+            font-weight: 500;
+        }
+        .model-hint {
+            font-size: 0.65rem;
+            color: var(--gray);
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .model-hint svg {
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="ambient"></div>
+    <div class="grid-overlay"></div>
+
+    <!-- Top Bar -->
+    <div class="top-bar">
+        <div class="top-bar-left">
+            <a href="index.html" class="back-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                Back
+            </a>
+            <span class="top-bar-title">TARS // DRONE CONTROL</span>
+        </div>
+        <div class="top-bar-right">
+            <span class="system-time" id="systemTime">00:00:00</span>
+            <div class="connection-status">
+                <span class="connection-dot"></span>
+                Connected
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App Layout -->
+    <div class="app-layout">
+
+        <!-- Left Panel: Mode Controls -->
+        <div class="left-panel">
+            <div class="panel">
+                <div class="panel-title">Flight Mode</div>
+
+                <div class="mode-card active-green" id="modeStatic" onclick="setMode('static')">
+                    <div class="mode-header">
+                        <span class="mode-name">01 // Static</span>
+                        <span class="mode-indicator"></span>
+                    </div>
+                    <p class="mode-desc">Drone docked on ambulance roof. Systems on standby. Battery charging.</p>
+                </div>
+
+                <div class="mode-card" id="modeTraffic" onclick="setMode('traffic')">
+                    <div class="mode-header">
+                        <span class="mode-name">02 // Traffic</span>
+                        <span class="mode-indicator"></span>
+                    </div>
+                    <p class="mode-desc">Drone deployed ahead of ambulance. Active traffic clearance and path scouting.</p>
+                </div>
+
+                <div class="mode-card" id="modeEmergency" onclick="setMode('emergency')">
+                    <div class="mode-header">
+                        <span class="mode-name">03 // Emergency</span>
+                        <span class="mode-indicator"></span>
+                    </div>
+                    <p class="mode-desc">Low battery. Drone hovers in place and returns to ambulance dock.</p>
+                </div>
+
+                <div class="mode-status-box">
+                    <div class="mode-status-label">Current Status</div>
+                    <div class="mode-status-value status-static" id="modeStatusText">Docked - Standby</div>
+                    <div class="mode-status-detail" id="modeStatusDetail">All systems nominal</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Panel: Visualization + Info Strip -->
+        <div class="center-panel">
+            <div class="viz-panel" style="padding: 0; position: relative;">
+                <!-- Scene Status overlays on map -->
+                <div class="scene-status" style="z-index: 500;">
+                    <div class="scene-status-dot green" id="sceneDot"></div>
+                    <span class="scene-status-text" id="sceneStatusText">Systems Nominal</span>
+                </div>
+                <div class="scene-mode-badge badge-static" id="sceneModeBadge" style="z-index: 500;">Static Mode</div>
+
+                <!-- Route Info overlay -->
+                <div class="route-info" id="routeInfo" style="display: none;">
+                    <div class="route-info-label">ETA to Hospital</div>
+                    <div class="route-info-value" id="routeEta">--</div>
+                    <div class="route-info-distance" id="routeDistance">-- km</div>
+                    <div class="route-info-dest" id="routeDest">Calculating...</div>
+                </div>
+
+                <!-- LiDAR Status Overlay -->
+                <div class="lidar-status-overlay" id="lidarStatus">
+                    <div class="lidar-status-label">LiDAR Active</div>
+                    <div class="lidar-status-value" id="lidarRange">360° Scan</div>
+                    <div class="lidar-obstacles-count" id="lidarObstacles">0 obstacles detected</div>
+                </div>
+
+                <!-- Traffic Direction Panel -->
+                <div class="traffic-dir-panel" id="trafficDirPanel">
+                    <div class="traffic-dir-title">Traffic Clearance Signal</div>
+                    <div class="traffic-dir-arrows">
+                        <div class="traffic-dir-arrow active" id="dirLeft">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+                            </svg>
+                            <span class="traffic-dir-arrow-label">Left</span>
+                        </div>
+                        <div style="width:1px;height:28px;background:var(--border);"></div>
+                        <div class="traffic-dir-arrow active" id="dirRight">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
+                            </svg>
+                            <span class="traffic-dir-arrow-label">Right</span>
+                        </div>
+                    </div>
+                    <div class="traffic-dir-msg" id="trafficDirMsg">AMBULANCE APPROACHING — MOVE ASIDE</div>
+                </div>
+
+                <!-- Leaflet Map -->
+                <div class="map-container">
+                    <div id="map"></div>
+                </div>
+
+                <!-- PiP Drone Scene -->
+                <div class="pip-scene">
+                    <div class="drone-scene">
+                        <!-- Connection Line -->
+                        <div class="connection-line-viz" id="connectionLine"></div>
+                        <div class="distance-marker" id="distanceMarker">0 m</div>
+
+                        <!-- Altitude Indicator -->
+                        <div class="altitude-line" id="altitudeLine"></div>
+                        <div class="altitude-label" id="altitudeLabel">0 m</div>
+
+                        <!-- Drone -->
+                        <div class="scene-drone docked" id="sceneDrone">
+                            <svg viewBox="0 0 120 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <ellipse cx="60" cy="28" rx="18" ry="7" fill="#1a1a2e" stroke="rgba(239,68,68,0.3)" stroke-width="0.5"/>
+                                <ellipse cx="60" cy="26" rx="14" ry="5.5" fill="#2d2d44"/>
+                                <rect x="20" y="24" width="30" height="3.5" rx="1.75" fill="#2d2d44" transform="rotate(-8 35 26)"/>
+                                <rect x="70" y="24" width="30" height="3.5" rx="1.75" fill="#2d2d44" transform="rotate(8 85 26)"/>
+                                <circle cx="15" cy="20" r="5" fill="#1a1a2e" stroke="rgba(255,255,255,0.1)" stroke-width="0.5"/>
+                                <circle cx="105" cy="20" r="5" fill="#1a1a2e" stroke="rgba(255,255,255,0.1)" stroke-width="0.5"/>
+                                <circle cx="15" cy="20" r="2.5" fill="var(--red)" id="ledLeft">
+                                    <animate attributeName="opacity" values="1;0.3;1" dur="0.5s" repeatCount="indefinite"/>
+                                </circle>
+                                <circle cx="105" cy="20" r="2.5" fill="var(--red)" id="ledRight">
+                                    <animate attributeName="opacity" values="0.3;1;0.3" dur="0.5s" repeatCount="indefinite"/>
+                                </circle>
+                                <ellipse cx="15" cy="18" rx="12" ry="2.5" fill="rgba(239,68,68,0.2)" class="prop-spin">
+                                    <animate attributeName="rx" values="12;9;12" dur="0.08s" repeatCount="indefinite"/>
+                                </ellipse>
+                                <ellipse cx="105" cy="18" rx="12" ry="2.5" fill="rgba(239,68,68,0.2)" class="prop-spin">
+                                    <animate attributeName="rx" values="9;12;9" dur="0.08s" repeatCount="indefinite"/>
+                                </ellipse>
+                                <circle cx="60" cy="21" r="1.5" fill="var(--cyan)" opacity="0.7"/>
+                                <line x1="45" y1="33" x2="42" y2="40" stroke="#2d2d44" stroke-width="2" stroke-linecap="round"/>
+                                <line x1="75" y1="33" x2="78" y2="40" stroke="#2d2d44" stroke-width="2" stroke-linecap="round"/>
+                            </svg>
+                        </div>
+
+                        <!-- Ambulance -->
+                        <div class="ambulance" id="ambulance">
+                            <svg viewBox="0 0 140 65" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="10" y="15" width="110" height="35" rx="5" fill="#1e293b" stroke="rgba(255,255,255,0.1)" stroke-width="0.5"/>
+                                <path d="M95 15 L120 15 L125 30 L95 30 Z" fill="#0f172a" stroke="rgba(255,255,255,0.08)" stroke-width="0.5"/>
+                                <rect x="10" y="28" width="85" height="4" rx="1" fill="var(--red)" opacity="0.8"/>
+                                <rect x="47" y="18" width="10" height="3" rx="1" fill="var(--red)"/>
+                                <rect x="50.5" y="15.5" width="3" height="8" rx="1" fill="var(--red)"/>
+                                <rect x="55" y="10" width="14" height="6" rx="3" fill="var(--red)" opacity="0.9" id="ambLight">
+                                    <animate attributeName="opacity" values="0.9;0.3;0.9" dur="0.8s" repeatCount="indefinite"/>
+                                </rect>
+                                <rect x="25" y="6" width="45" height="9" rx="3" fill="#1a2236" stroke="rgba(239,68,68,0.25)" stroke-width="0.5"/>
+                                <rect x="30" y="4" width="35" height="3" rx="1.5" fill="#232e45" stroke="rgba(255,255,255,0.06)" stroke-width="0.5"/>
+                                <circle cx="35" cy="7" r="1" fill="var(--red)" opacity="0.4"/>
+                                <circle cx="47" cy="7" r="1" fill="var(--cyan)" opacity="0.4"/>
+                                <circle cx="60" cy="7" r="1" fill="var(--red)" opacity="0.4"/>
+                                <circle cx="35" cy="52" r="7" fill="#0f172a" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+                                <circle cx="35" cy="52" r="3" fill="#1e293b"/>
+                                <circle cx="100" cy="52" r="7" fill="#0f172a" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+                                <circle cx="100" cy="52" r="3" fill="#1e293b"/>
+                                <rect x="122" y="25" width="5" height="8" rx="2" fill="var(--yellow)" opacity="0.6"/>
+                            </svg>
+                        </div>
+
+                        <!-- Road -->
+                        <div class="road">
+                            <div class="road-line" id="roadLine"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Info Strip -->
+            <div class="info-strip">
+                <div class="info-card">
+                    <div class="info-icon">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <rect x="2" y="6" width="18" height="12" rx="2"/><line x1="22" y1="10" x2="22" y2="14"/><line x1="6" y1="10" x2="6" y2="14"/>
+                        </svg>
+                    </div>
+                    <div class="info-label">Battery</div>
+                    <div class="info-value"><span id="batteryDisplay">100</span><span class="info-unit">%</span></div>
+                </div>
+                <div class="info-card">
+                    <div class="info-icon">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M12 2v20M2 12h20"/><path d="M17 7l-5 5-5-5"/>
+                        </svg>
+                    </div>
+                    <div class="info-label">Altitude</div>
+                    <div class="info-value"><span id="altitudeDisplay">0</span><span class="info-unit">m</span></div>
+                </div>
+                <div class="info-card">
+                    <div class="info-icon">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                        </svg>
+                    </div>
+                    <div class="info-label">Speed</div>
+                    <div class="info-value"><span id="speedDisplay">0</span><span class="info-unit">km/h</span></div>
+                </div>
+                <div class="info-card">
+                    <div class="info-icon">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+                        </svg>
+                    </div>
+                    <div class="info-label">Distance</div>
+                    <div class="info-value"><span id="distanceDisplay">0</span><span class="info-unit">m</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Telemetry -->
+        <div class="right-panel">
+            <div class="telemetry-grid">
+                <div class="telemetry-card">
+                    <div class="telem-header">
+                        <span class="telem-label">Battery Level</span>
+                        <svg class="telem-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <rect x="2" y="6" width="18" height="12" rx="2"/><line x1="22" y1="10" x2="22" y2="14"/>
+                        </svg>
+                    </div>
+                    <div class="telem-value" id="batteryTelem">100<span class="telem-unit">%</span></div>
+                    <div class="battery-bar-container">
+                        <div class="battery-bar high" id="batteryBar"></div>
+                    </div>
+                    <div class="battery-warning" id="batteryWarning">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm0 4l7.53 13H4.47L12 6zm-1 5v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg>
+                        <span>LOW BATTERY - RTB</span>
+                    </div>
+                </div>
+
+                <div class="telemetry-card">
+                    <div class="telem-header">
+                        <span class="telem-label">Altitude</span>
+                        <svg class="telem-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M12 2v20M5 5l7-3 7 3"/>
+                        </svg>
+                    </div>
+                    <div class="telem-value" id="altitudeTelem">0<span class="telem-unit">m AGL</span></div>
+                </div>
+
+                <div class="telemetry-card">
+                    <div class="telem-header">
+                        <span class="telem-label">Ground Speed</span>
+                        <svg class="telem-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                        </svg>
+                    </div>
+                    <div class="telem-value" id="speedTelem">0<span class="telem-unit">km/h</span></div>
+                </div>
+
+                <div class="telemetry-card">
+                    <div class="telem-header">
+                        <span class="telem-label">Distance from Ambulance</span>
+                        <div class="signal-bars" id="signalBars">
+                            <div class="signal-bar"></div>
+                            <div class="signal-bar"></div>
+                            <div class="signal-bar"></div>
+                            <div class="signal-bar"></div>
+                        </div>
+                    </div>
+                    <div class="telem-value" id="distanceTelem">0<span class="telem-unit">m</span></div>
+                </div>
+
+                <!-- Activity Log -->
+                <div class="panel" style="padding: 1rem;">
+                    <div class="panel-title" style="font-size: 0.9rem; margin-bottom: 0.75rem;">Activity Log</div>
+                    <div class="log-panel" id="logPanel">
+                        <div class="log-entry">
+                            <span class="log-time">--:--:--</span>
+                            <span class="log-msg log-success">System initialized</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Nearby Hospitals -->
+                <div class="hospital-list-panel">
+                    <div class="hospital-list-title">Nearby Hospitals</div>
+                    <div id="hospitalList">
+                        <div style="font-size: 0.7rem; color: var(--gray); padding: 0.5rem;">Loading hospitals...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== 3D Model Section ===================== -->
+    <div class="model-section" id="modelSection">
+        <!-- Header overlay -->
+        <div class="model-section-header">
+            <div>
+                <div class="model-section-title">
+                    <div class="title-dot"></div>
+                    <span class="title-accent">3D</span> Model
+                </div>
+                <div class="model-section-subtitle">T.A.R.S. Drone Unit - Interactive Viewer</div>
+            </div>
+            <div class="model-controls">
+                <div class="model-controls-group">
+                    <span class="model-controls-label">Views</span>
+                    <button class="model-btn view-btn" onclick="set3DView('top')">Top</button>
+                    <button class="model-btn view-btn" onclick="set3DView('front')">Front</button>
+                    <button class="model-btn view-btn" onclick="set3DView('right')">Right</button>
+                    <button class="model-btn view-btn" onclick="set3DView('left')">Left</button>
+                    <button class="model-btn view-btn" onclick="set3DView('bottom')">Bottom</button>
+                </div>
+                <div class="model-controls-divider"></div>
+                <button class="model-btn active" id="btnAutoRotate" onclick="toggle3DAutoRotate()">Auto Rotate</button>
+                <button class="model-btn" id="btnWireframe" onclick="toggle3DWireframe()">Wireframe</button>
+<button class="model-btn" id="btnResetCam" onclick="reset3DCamera()">Reset View</button>
+            </div>
+        </div>
+
+        <!-- 3D Canvas -->
+        <canvas id="modelCanvas"></canvas>
+
+        <!-- Loading indicator -->
+        <div class="model-loading" id="modelLoading">
+            <div class="model-spinner"></div>
+            Loading 3D Model
+            <div class="model-pct" id="modelPct">0%</div>
+        </div>
+
+        <!-- Bottom info bar -->
+        <div class="model-info-bar">
+            <div class="model-info-left">
+                <div class="model-stat">
+                    <span class="model-stat-label">Vertices</span>
+                    <span class="model-stat-value" id="modelVerts">--</span>
+                </div>
+                <div class="model-stat">
+                    <span class="model-stat-label">Triangles</span>
+                    <span class="model-stat-value" id="modelTris">--</span>
+                </div>
+                <div class="model-stat">
+                    <span class="model-stat-label">File</span>
+                    <span class="model-stat-value">drone_3d.stl</span>
+                </div>
+            </div>
+            <div class="model-hint">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <circle cx="12" cy="12" r="10"/><path d="M8 12h8m-4-4v8"/>
+                </svg>
+                Drag to rotate / Scroll to zoom / Right-click to pan
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===================== State =====================
+        let currentMode = 'static';
+        let battery = 100;
+        let altitude = 0;
+        let speed = 0;
+        let distance = 0;
+        let targetAltitude = 0;
+        let targetSpeed = 0;
+        let targetDistance = 0;
+        let drainInterval = null;
+        let updateInterval = null;
+        let emergencyTriggered = false;
+
+        // ===================== DOM refs =====================
+        const els = {
+            modeStatic: document.getElementById('modeStatic'),
+            modeTraffic: document.getElementById('modeTraffic'),
+            modeEmergency: document.getElementById('modeEmergency'),
+            modeStatusText: document.getElementById('modeStatusText'),
+            modeStatusDetail: document.getElementById('modeStatusDetail'),
+            sceneDot: document.getElementById('sceneDot'),
+            sceneStatusText: document.getElementById('sceneStatusText'),
+            sceneModeBadge: document.getElementById('sceneModeBadge'),
+            sceneDrone: document.getElementById('sceneDrone'),
+            connectionLine: document.getElementById('connectionLine'),
+            distanceMarker: document.getElementById('distanceMarker'),
+            altitudeLine: document.getElementById('altitudeLine'),
+            altitudeLabel: document.getElementById('altitudeLabel'),
+            roadLine: document.getElementById('roadLine'),
+            batteryDisplay: document.getElementById('batteryDisplay'),
+            altitudeDisplay: document.getElementById('altitudeDisplay'),
+            speedDisplay: document.getElementById('speedDisplay'),
+            distanceDisplay: document.getElementById('distanceDisplay'),
+            batteryTelem: document.getElementById('batteryTelem'),
+            altitudeTelem: document.getElementById('altitudeTelem'),
+            speedTelem: document.getElementById('speedTelem'),
+            distanceTelem: document.getElementById('distanceTelem'),
+            batteryBar: document.getElementById('batteryBar'),
+            batteryWarning: document.getElementById('batteryWarning'),
+            signalBars: document.getElementById('signalBars'),
+            logPanel: document.getElementById('logPanel'),
+        };
+
+        // ===================== Clock =====================
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('systemTime').textContent =
+                now.toLocaleTimeString('en-US', { hour12: false });
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // ===================== Logging =====================
+        function addLog(msg, type = '') {
+            const now = new Date();
+            const time = now.toLocaleTimeString('en-US', { hour12: false });
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.innerHTML = `<span class="log-time">${time}</span><span class="log-msg ${type}">${msg}</span>`;
+            els.logPanel.appendChild(entry);
+            els.logPanel.scrollTop = els.logPanel.scrollHeight;
+        }
+
+        // ===================== UI Updates =====================
+        function updateDisplays() {
+            // Smoothly move values toward targets
+            altitude += (targetAltitude - altitude) * 0.08;
+            speed += (targetSpeed - speed) * 0.06;
+            distance += (targetDistance - distance) * 0.05;
+
+            if (Math.abs(altitude - targetAltitude) < 0.5) altitude = targetAltitude;
+            if (Math.abs(speed - targetSpeed) < 0.5) speed = targetSpeed;
+            if (Math.abs(distance - targetDistance) < 1) distance = targetDistance;
+
+            const alt = Math.round(altitude);
+            const spd = Math.round(speed);
+            const dist = Math.round(distance);
+            const bat = Math.round(battery);
+
+            // Info strip
+            els.batteryDisplay.textContent = bat;
+            els.altitudeDisplay.textContent = alt;
+            els.speedDisplay.textContent = spd;
+            els.distanceDisplay.textContent = dist;
+
+            // Telemetry panel
+            els.batteryTelem.innerHTML = `${bat}<span class="telem-unit">%</span>`;
+            els.altitudeTelem.innerHTML = `${alt}<span class="telem-unit">m AGL</span>`;
+            els.speedTelem.innerHTML = `${spd}<span class="telem-unit">km/h</span>`;
+            els.distanceTelem.innerHTML = `${dist}<span class="telem-unit">m</span>`;
+
+            // Battery bar
+            els.batteryBar.style.width = bat + '%';
+            els.batteryBar.className = 'battery-bar ' +
+                (bat > 50 ? 'high' : bat > 20 ? 'medium' : 'low');
+
+            // Battery warning
+            els.batteryWarning.className = 'battery-warning' + (bat <= 20 ? ' visible' : '');
+
+            // Scene labels
+            els.distanceMarker.textContent = dist + ' m';
+            els.altitudeLabel.textContent = alt + ' m';
+
+            // Signal bars
+            const bars = els.signalBars.querySelectorAll('.signal-bar');
+            const signalStrength = dist < 200 ? 4 : dist < 500 ? 3 : dist < 800 ? 2 : 1;
+            bars.forEach((bar, i) => {
+                bar.style.background = i < signalStrength ? 'var(--green)' : 'rgba(255,255,255,0.1)';
+                if (signalStrength <= 1) bar.classList.add('weak');
+                else bar.classList.remove('weak');
+            });
+
+            // Auto-trigger emergency at 20% battery
+            if (bat <= 20 && currentMode === 'traffic' && !emergencyTriggered) {
+                emergencyTriggered = true;
+                addLog('CRITICAL: Battery below 20%', 'log-error');
+                addLog('Auto-switching to Emergency mode', 'log-warn');
+                setMode('emergency');
+            }
+        }
+
+        // ===================== Mode Logic =====================
+        function setMode(mode) {
+            currentMode = mode;
+
+            // Reset mode card styles
+            els.modeStatic.className = 'mode-card';
+            els.modeTraffic.className = 'mode-card';
+            els.modeEmergency.className = 'mode-card';
+
+            // Clear intervals
+            if (drainInterval) clearInterval(drainInterval);
+
+            switch (mode) {
+                case 'static':
+                    els.modeStatic.className = 'mode-card active-green';
+                    targetAltitude = 0;
+                    targetSpeed = 0;
+                    targetDistance = 0;
+                    emergencyTriggered = false;
+
+                    // Slowly recharge battery
+                    drainInterval = setInterval(() => {
+                        if (battery < 100) battery = Math.min(100, battery + 0.3);
+                    }, 200);
+
+                    // Scene
+                    els.sceneDot.className = 'scene-status-dot green';
+                    els.sceneStatusText.textContent = 'Systems Nominal';
+                    els.sceneModeBadge.className = 'scene-mode-badge badge-static';
+                    els.sceneModeBadge.textContent = 'Static Mode';
+                    els.sceneDrone.className = 'scene-drone docked';
+                    els.connectionLine.className = 'connection-line-viz';
+                    els.distanceMarker.className = 'distance-marker';
+                    els.altitudeLine.className = 'altitude-line';
+                    els.altitudeLabel.className = 'altitude-label';
+                    els.roadLine.className = 'road-line';
+
+                    // Status box
+                    els.modeStatusText.className = 'mode-status-value status-static';
+                    els.modeStatusText.textContent = 'Docked - Standby';
+                    els.modeStatusDetail.textContent = 'All systems nominal';
+
+                    addLog('Mode: STATIC - Drone docked', 'log-success');
+                    break;
+
+                case 'traffic':
+                    els.modeTraffic.className = 'mode-card active-yellow';
+                    targetAltitude = 30;
+                    targetSpeed = 65;
+                    targetDistance = 500;
+                    emergencyTriggered = false;
+
+                    // Drain battery
+                    drainInterval = setInterval(() => {
+                        if (battery > 0) {
+                            battery = Math.max(0, battery - 0.15);
+                        }
+                    }, 200);
+
+                    // Scene
+                    els.sceneDot.className = 'scene-status-dot yellow';
+                    els.sceneStatusText.textContent = 'Deployed - Active';
+                    els.sceneModeBadge.className = 'scene-mode-badge badge-traffic';
+                    els.sceneModeBadge.textContent = 'Traffic Mode';
+                    els.sceneDrone.className = 'scene-drone deployed hovering';
+                    els.connectionLine.className = 'connection-line-viz active';
+                    els.distanceMarker.className = 'distance-marker visible';
+                    els.altitudeLine.className = 'altitude-line active';
+                    els.altitudeLabel.className = 'altitude-label visible';
+                    els.roadLine.className = 'road-line road-lines-moving';
+
+                    // Status box
+                    els.modeStatusText.className = 'mode-status-value status-traffic';
+                    els.modeStatusText.textContent = 'Deployed - Clearing';
+                    els.modeStatusDetail.textContent = 'Clearing traffic ahead';
+
+                    addLog('Mode: TRAFFIC - Drone deployed', 'log-warn');
+                    addLog('Ascending to 30m AGL', '');
+                    addLog('Engaging traffic clearance systems', '');
+                    break;
+
+                case 'emergency':
+                    els.modeEmergency.className = 'mode-card active-red';
+                    targetAltitude = 15;
+                    targetSpeed = 0;
+
+                    // Scene - hover first, then return
+                    els.sceneDot.className = 'scene-status-dot red';
+                    els.sceneStatusText.textContent = 'EMERGENCY - RTB';
+                    els.sceneModeBadge.className = 'scene-mode-badge badge-emergency';
+                    els.sceneModeBadge.textContent = 'Emergency';
+                    els.roadLine.className = 'road-line road-lines-moving';
+
+                    // Status box
+                    els.modeStatusText.className = 'mode-status-value status-emergency';
+                    els.modeStatusText.textContent = 'Emergency - RTB';
+                    els.modeStatusDetail.textContent = 'Low battery - returning to dock';
+
+                    addLog('EMERGENCY: Low battery protocol', 'log-error');
+                    addLog('Hovering in place...', 'log-warn');
+                    addLog('Ambulance continuing to hospital', '');
+
+                    // Hover for 3 seconds then return
+                    els.sceneDrone.className = 'scene-drone deployed hovering';
+
+                    // Drain slowly in emergency too
+                    drainInterval = setInterval(() => {
+                        if (battery > 5) battery = Math.max(5, battery - 0.05);
+                    }, 200);
+
+                    setTimeout(() => {
+                        if (currentMode !== 'emergency') return;
+                        addLog('Initiating return to base...', 'log-warn');
+                        els.sceneDrone.className = 'scene-drone returning';
+                        els.connectionLine.className = 'connection-line-viz';
+                        els.distanceMarker.className = 'distance-marker';
+                        els.altitudeLine.className = 'altitude-line';
+                        els.altitudeLabel.className = 'altitude-label';
+                        targetDistance = 0;
+                        targetAltitude = 0;
+                        targetSpeed = 15;
+
+                        setTimeout(() => {
+                            if (currentMode !== 'emergency') return;
+                            targetSpeed = 0;
+                            droneDocked = true;
+                            addLog('Drone docked on ambulance - charging', 'log-success');
+                            els.modeStatusText.textContent = 'Drone Docked - En Route';
+                            els.modeStatusDetail.textContent = 'Drone charging, ambulance heading to hospital';
+                            els.sceneDrone.className = 'scene-drone docked';
+
+                            // Recharge battery while docked
+                            if (drainInterval) clearInterval(drainInterval);
+                            drainInterval = setInterval(() => {
+                                if (battery < 100) battery = Math.min(100, battery + 0.3);
+                            }, 200);
+                        }, 4000);
+                    }, 3000);
+
+                    break;
+            }
+        }
+
+        // ===================== Init =====================
+        addLog('TARS Drone Control v2.8 loaded', 'log-success');
+        addLog('Telemetry link established', '');
+        addLog('Drone status: DOCKED', 'log-success');
+
+        // Start update loop
+        updateInterval = setInterval(updateDisplays, 50);
+
+        // Initialize in static mode
+        setMode('static');
+
+        // ===================== MAP (from drone-ambulance-navigation) =====================
+        let map, ambulanceMarker, droneMarker, routeControl, droneRouteLine;
+        let routeCoordinates = [];
+        let hospitals = [];
+        let hospitalMarkers = [];
+        let selectedHospitalIdx = -1;
+        let ambulancePos = null;
+        let dronePos = null;
+        let droneRouteIndex = 0;
+        let ambulanceRouteIndex = 0;
+        let droneIsHovering = false;
+        let droneIsWaitingAtIntersection = false;
+        let droneHasReachedHospital = false;
+        let ambulanceReachedHospital = false;
+        let navigationComplete = false;
+        let droneMovementInterval = null;
+        let ambulanceMovementInterval = null;
+        let droneDocked = false; // true when drone is charging on ambulance roof
+        const fallbackPos = [12.9716, 77.5946]; // Bangalore
+
+        // Haversine distance
+        function getDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function getTrafficColor(traffic) {
+            return traffic === 'low' ? '#10b981' : traffic === 'medium' ? '#f59e0b' : '#ef4444';
+        }
+
+        // Create ambulance icon (red circle + white cross SVG, pulsing)
+        function createAmbulanceIcon() {
+            return L.divIcon({
+                className: '',
+                html: `<div style="position:relative;width:40px;height:40px;">
+                    <div style="width:40px;height:40px;background:#ef4444;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(239,68,68,0.4);border:3px solid white;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M4 16v-4h3l4-4V4l2 2 2-2v4l4 4h3v4h-3l-4 4v4l-2-2-2 2v-4l-4-4H4z"/></svg>
+                    </div>
+                    <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:60px;height:60px;background:rgba(239,68,68,0.2);border-radius:50%;animation:ambPulse 2s ease-in-out infinite;"></div>
+                </div>`,
+                iconSize: [40, 40],
+                iconAnchor: [20, 20]
+            });
+        }
+
+        // Create drone icon (blue or orange circle + star SVG, rotating or pulsing)
+        function createDroneIcon(hovering) {
+            const color = hovering ? '#f59e0b' : '#3b82f6';
+            const anim = hovering ? 'drnPulse 2s ease-in-out infinite' : 'drnRotate 3s linear infinite';
+            return L.divIcon({
+                className: '',
+                html: `<div style="position:relative;width:36px;height:36px;">
+                    <div style="width:36px;height:36px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(59,130,246,0.4);border:3px solid white;animation:${anim};">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><path d="M12 2L15 8L21 9L16 14L17 20L12 17L7 20L8 14L3 9L9 8L12 2Z"/></svg>
+                    </div>
+                </div>`,
+                iconSize: [36, 36],
+                iconAnchor: [18, 18]
+            });
+        }
+
+        // Create hospital icon (green if selected, gray otherwise, medical cross)
+        function createHospitalIcon(isSelected) {
+            const bg = isSelected ? '#10b981' : '#6b7280';
+            const scale = isSelected ? 'transform:scale(1.2);' : '';
+            return L.divIcon({
+                className: '',
+                html: `<div style="width:32px;height:32px;background:${bg};border-radius:8px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.3);border:2px solid white;${scale}">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-1 11h-4v4h-4v-4H6v-4h4V6h4v4h4v4z"/></svg>
+                </div>`,
+                iconSize: [32, 32],
+                iconAnchor: [16, 16]
+            });
+        }
+
+        // Estimate traffic from OSRM route speed (avg km/h)
+        function estimateTraffic(avgSpeedKmh) {
+            if (avgSpeedKmh >= 35) return 'low';
+            if (avgSpeedKmh >= 20) return 'medium';
+            return 'high';
+        }
+
+        // Combined score: lower is better. Penalizes distance + traffic.
+        function hospitalScore(h) {
+            const trafficPenalty = h.traffic === 'low' ? 0 : h.traffic === 'medium' ? 1.5 : 4;
+            return h.dist + trafficPenalty;
+        }
+
+        // Fetch OSRM route info for a single hospital (returns promise)
+        function fetchRouteInfo(fromLat, fromLng, toLat, toLng) {
+            const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=false`;
+            return fetch(url)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.code === 'Ok' && data.routes && data.routes[0]) {
+                        const route = data.routes[0];
+                        const distKm = route.distance / 1000;
+                        const etaMin = Math.ceil(route.duration / 60);
+                        const avgSpeed = distKm / (route.duration / 3600);
+                        return { routeDist: distKm, eta: etaMin, traffic: estimateTraffic(avgSpeed) };
+                    }
+                    return null;
+                })
+                .catch(() => null);
+        }
+
+        function initMap(lat, lng) {
+            ambulancePos = [lat, lng];
+            dronePos = [lat, lng];
+
+            map = L.map('map', { zoomControl: true, attributionControl: true }).setView([lat, lng], 14);
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://carto.com/">CARTO</a>',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(map);
+
+            // Ambulance marker
+            ambulanceMarker = L.marker([lat, lng], { icon: createAmbulanceIcon(), zIndexOffset: 1000 }).addTo(map);
+            ambulanceMarker.bindPopup('<b>Ambulance</b><br>Current Location');
+
+            // Drone marker (starts hidden, shown when deployed)
+            droneMarker = L.marker([lat, lng], { icon: createDroneIcon(false), zIndexOffset: 900, opacity: 0 }).addTo(map);
+            droneMarker.bindPopup('<b>TARS Drone</b><br>Docked');
+
+            addLog('Map initialized - GPS locked', 'log-success');
+            fetchHospitals(lat, lng);
+        }
+
+        // Fetch all hospitals via Overpass API, then enrich with OSRM route data
+        function fetchHospitals(lat, lng) {
+            const radius = 5000; // 5km
+            const query = `[out:json][timeout:15];(node["amenity"="hospital"](around:${radius},${lat},${lng});way["amenity"="hospital"](around:${radius},${lat},${lng});relation["amenity"="hospital"](around:${radius},${lat},${lng}););out center;`;
+            const url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
+
+            addLog('Searching for hospitals nearby...', '');
+            document.getElementById('hospitalList').innerHTML =
+                '<div style="font-size:0.7rem;color:var(--gray);padding:0.5rem;">Searching hospitals...</div>';
+
+            fetch(url)
+                .then(r => r.json())
+                .then(data => {
+                    // Parse raw results
+                    const raw = data.elements
+                        .map((el, i) => {
+                            const elat = el.lat || (el.center && el.center.lat);
+                            const elng = el.lon || (el.center && el.center.lon);
+                            if (!elat || !elng) return null;
+                            const name = (el.tags && el.tags.name) || 'Hospital';
+                            const dist = getDistanceKm(lat, lng, elat, elng);
+                            return { id: String(i), name, position: [elat, elng], dist, eta: null, traffic: null };
+                        })
+                        .filter(Boolean)
+                        .sort((a, b) => a.dist - b.dist)
+                        .slice(0, 20);
+
+                    if (raw.length === 0) {
+                        addLog('No hospitals found in 5km radius', 'log-warn');
+                        hospitals = [];
+                        renderHospitalMarkers();
+                        renderHospitalList();
+                        return;
+                    }
+
+                    addLog(`Found ${raw.length} hospitals, checking routes...`, '');
+
+                    // Fetch OSRM route info for each hospital in parallel
+                    const routePromises = raw.map(h =>
+                        fetchRouteInfo(lat, lng, h.position[0], h.position[1])
+                    );
+
+                    Promise.all(routePromises).then(results => {
+                        hospitals = raw.map((h, i) => {
+                            const info = results[i];
+                            if (info) {
+                                h.dist = info.routeDist;
+                                h.eta = info.eta;
+                                h.traffic = info.traffic;
+                            } else {
+                                // Fallback: estimate from straight-line distance
+                                h.eta = Math.ceil(h.dist / 0.5); // ~30 km/h avg
+                                h.traffic = 'medium';
+                            }
+                            return h;
+                        });
+
+                        // Sort by combined score (distance + traffic penalty)
+                        hospitals.sort((a, b) => hospitalScore(a) - hospitalScore(b));
+
+                        renderHospitalMarkers();
+                        renderHospitalList();
+
+                        // Auto-select the best hospital (lowest score)
+                        routeToHospital(0);
+                        const best = hospitals[0];
+                        addLog(`Best route: ${best.name} (${best.dist.toFixed(1)} km, ${best.traffic} traffic)`, 'log-success');
+                    });
+                })
+                .catch(() => {
+                    addLog('Hospital search failed - offline?', 'log-error');
+                    hospitals = [];
+                    document.getElementById('hospitalList').innerHTML =
+                        '<div style="font-size:0.7rem;color:var(--gray);padding:0.5rem;">Could not load hospitals</div>';
+                });
+        }
+
+        function renderHospitalMarkers() {
+            // Clear old markers
+            hospitalMarkers.forEach(m => map.removeLayer(m));
+            hospitalMarkers = [];
+
+            hospitals.forEach((h, i) => {
+                const isSelected = i === selectedHospitalIdx;
+                const marker = L.marker(h.position, { icon: createHospitalIcon(isSelected) }).addTo(map);
+                const tColor = getTrafficColor(h.traffic);
+                const etaText = h.eta != null ? h.eta + ' min' : '--';
+                const trafficText = h.traffic ? h.traffic.toUpperCase() : '--';
+                const bestLabel = i === 0 ? '<br><span style="color:#10b981;font-weight:bold;">★ BEST ROUTE</span>' : '';
+                marker.bindPopup(`<div style="min-width:150px;"><b>${h.name}</b><br>Distance: ${h.dist.toFixed(1)} km<br>ETA: ${etaText}<br>Traffic: <span style="color:${tColor};font-weight:bold;">${trafficText}</span>${bestLabel}</div>`);
+                marker.on('click', () => routeToHospital(i));
+                hospitalMarkers.push(marker);
+            });
+        }
+
+        function renderHospitalList() {
+            const listEl = document.getElementById('hospitalList');
+            if (hospitals.length === 0) {
+                listEl.innerHTML = '<div style="font-size:0.7rem;color:var(--gray);padding:0.5rem;">No hospitals found</div>';
+                return;
+            }
+            listEl.innerHTML = hospitals.map((h, i) => {
+                const tColor = getTrafficColor(h.traffic);
+                const etaText = h.eta != null ? `${h.eta} min` : '--';
+                const trafficText = h.traffic || '--';
+                const bestBadge = i === 0 ? '<span style="font-size:0.55rem;background:rgba(16,185,129,0.2);color:#10b981;padding:0.1rem 0.35rem;border-radius:3px;margin-left:0.4rem;letter-spacing:0.05em;">BEST</span>' : '';
+                return `<div class="hospital-item${i === selectedHospitalIdx ? ' selected' : ''}" onclick="routeToHospital(${i})">
+                    <div class="hospital-item-info">
+                        <div class="hospital-item-name">${h.name}${bestBadge}</div>
+                        <div class="hospital-item-dist">${h.dist.toFixed(1)} km &middot; ${etaText} &middot; <span style="color:${tColor}">${trafficText}</span></div>
+                    </div>
+                    <button class="hospital-item-route" onclick="event.stopPropagation();routeToHospital(${i})">Route</button>
+                </div>`;
+            }).join('');
+        }
+
+        function routeToHospital(idx) {
+            if (idx < 0 || idx >= hospitals.length) return;
+            selectedHospitalIdx = idx;
+            const h = hospitals[idx];
+
+            // Remove old route
+            if (routeControl) {
+                map.removeControl(routeControl);
+                routeControl = null;
+            }
+
+            routeControl = L.Routing.control({
+                waypoints: [
+                    L.latLng(ambulancePos[0], ambulancePos[1]),
+                    L.latLng(h.position[0], h.position[1])
+                ],
+                router: L.Routing.osrmv1({
+                    serviceUrl: 'https://router.project-osrm.org/route/v1'
+                }),
+                routeWhileDragging: false,
+                addWaypoints: false,
+                draggableWaypoints: false,
+                fitSelectedRoutes: false,
+                showAlternatives: false,
+                lineOptions: {
+                    styles: [
+                        { color: '#10b981', opacity: 0.8, weight: 6 },
+                        { color: '#34d399', opacity: 0.5, weight: 8 }
+                    ],
+                    addWaypoints: false
+                },
+                show: false,
+                createMarker: () => null
+            }).addTo(map);
+
+            routeControl.on('routesfound', (e) => {
+                const route = e.routes[0];
+                const distKm = (route.summary.totalDistance / 1000).toFixed(1);
+                const etaMin = Math.ceil(route.summary.totalTime / 60);
+
+                document.getElementById('routeInfo').style.display = 'block';
+                document.getElementById('routeEta').textContent = etaMin + ' min';
+                document.getElementById('routeDistance').textContent = distKm + ' km';
+                document.getElementById('routeDest').textContent = h.name;
+
+                // Store route coords for drone/ambulance movement
+                if (route.coordinates) {
+                    routeCoordinates = route.coordinates.map(c => [c.lat, c.lng]);
+                }
+            });
+
+            routeControl.on('routingerror', () => {
+                document.getElementById('routeInfo').style.display = 'block';
+                document.getElementById('routeEta').textContent = '--';
+                document.getElementById('routeDistance').textContent = h.dist.toFixed(1) + ' km (est)';
+                document.getElementById('routeDest').textContent = h.name;
+            });
+
+            renderHospitalMarkers();
+            renderHospitalList();
+            addLog(`Route to: ${h.name}`, '');
+        }
+
+        // ===================== Drone Autonomous Movement =====================
+        function startDroneMovement() {
+            stopDroneMovement();
+            droneRouteIndex = 0;
+            ambulanceRouteIndex = 0;
+            droneIsHovering = false;
+            droneIsWaitingAtIntersection = false;
+            droneHasReachedHospital = false;
+            ambulanceReachedHospital = false;
+            navigationComplete = false;
+            dronePos = [...ambulancePos];
+
+            // Show drone marker
+            droneMarker.setOpacity(1);
+            droneMarker.setLatLng(dronePos);
+            droneMarker.setIcon(createDroneIcon(false));
+            droneMarker.setPopupContent('<b>TARS Drone</b><br>Active - Clearing Route');
+
+            addLog('Drone deployed along route', 'log-warn');
+            addLog('Ascending to 15m AGL', '');
+
+            // Drone movement interval (1s ticks, matching the Next.js project)
+            droneMovementInterval = setInterval(() => {
+                if (routeCoordinates.length === 0 || currentMode !== 'traffic') return;
+                const h = hospitals[selectedHospitalIdx];
+                if (!h) return;
+
+                // Check if drone reached hospital
+                const distToHospital = getDistanceKm(dronePos[0], dronePos[1], h.position[0], h.position[1]);
+                if (distToHospital < 0.1 && !droneHasReachedHospital) {
+                    droneHasReachedHospital = true;
+                    dronePos = [...h.position];
+                    droneMarker.setLatLng(dronePos);
+                    droneMarker.setPopupContent('<b>TARS Drone</b><br>At hospital - Waiting for ambulance');
+                    targetSpeed = 0;
+                    addLog('Drone reached hospital, waiting for ambulance', 'log-success');
+                    return;
+                }
+                if (droneHasReachedHospital) return;
+
+                // Distance from ambulance
+                const distFromAmb = getDistanceKm(dronePos[0], dronePos[1], ambulancePos[0], ambulancePos[1]);
+
+                // Intersection waiting (every 5th waypoint)
+                const isAtIntersection = droneRouteIndex > 0 && droneRouteIndex % 5 === 0;
+                if (isAtIntersection && distFromAmb > 0.3 && !droneIsWaitingAtIntersection) {
+                    droneIsWaitingAtIntersection = true;
+                    targetSpeed = 0;
+                    addLog('Drone waiting at intersection', '');
+                    return;
+                }
+                if (droneIsWaitingAtIntersection) {
+                    if (distFromAmb < 0.25) {
+                        droneIsWaitingAtIntersection = false;
+                        addLog('Ambulance caught up, drone continuing', '');
+                    } else {
+                        return;
+                    }
+                }
+
+                // Battery hover at 20%
+                if (battery <= 20 && !droneIsHovering) {
+                    droneIsHovering = true;
+                    targetSpeed = 0;
+                    droneMarker.setIcon(createDroneIcon(true));
+                    droneMarker.setPopupContent('<b>TARS Drone</b><br>Hovering - Low Battery');
+                    addLog('Drone hovering at 20% battery', 'log-warn');
+                    return;
+                }
+                if (droneIsHovering) {
+                    if (distFromAmb < 0.3) {
+                        addLog('Ambulance caught up, recalling drone', 'log-success');
+                        stopDroneOnly();
+                        droneMarker.setLatLng(ambulancePos);
+                        setMode('emergency');
+                        return;
+                    }
+                    // Update distance display while hovering
+                    targetDistance = Math.round(distFromAmb * 1000);
+                    return;
+                }
+
+                // 1km range limit - stop
+                if (distFromAmb >= 1.0) {
+                    targetSpeed = 0;
+                    targetDistance = Math.round(distFromAmb * 1000);
+                    return;
+                }
+
+                // Slow down near 1km
+                let speedMult = 1;
+                if (distFromAmb > 0.8) {
+                    speedMult = 0.2;
+                    targetSpeed = 10;
+                } else {
+                    targetSpeed = 45;
+                }
+
+                // Move along route
+                const nextIdx = Math.min(droneRouteIndex + 1, routeCoordinates.length - 1);
+                const target = routeCoordinates[nextIdx];
+                if (!target) return;
+
+                const latDiff = (target[0] - dronePos[0]) * 0.5 * speedMult;
+                const lngDiff = (target[1] - dronePos[1]) * 0.5 * speedMult;
+                dronePos = [dronePos[0] + latDiff, dronePos[1] + lngDiff];
+
+                // Advance waypoint
+                const distToWp = getDistanceKm(dronePos[0], dronePos[1], target[0], target[1]);
+                if (distToWp < 0.08) droneRouteIndex = nextIdx;
+
+                droneMarker.setLatLng(dronePos);
+                targetDistance = Math.round(distFromAmb * 1000);
+                targetAltitude = 10 + Math.random() * 10;
+
+                // Draw drone-to-ambulance link
+                if (droneRouteLine) map.removeLayer(droneRouteLine);
+                const dColor = droneIsHovering ? '#f59e0b' : '#3b82f6';
+                droneRouteLine = L.polyline([ambulancePos, dronePos], {
+                    color: dColor, weight: 2, opacity: 0.6, dashArray: '5, 10'
+                }).addTo(map);
+            }, 1000);
+
+            // Start ambulance movement (shared logic for traffic + emergency)
+            startAmbulanceMovement();
+        }
+
+        // Ambulance movement - runs during both traffic and emergency modes
+        function startAmbulanceMovement() {
+            if (ambulanceMovementInterval) clearInterval(ambulanceMovementInterval);
+
+            ambulanceMovementInterval = setInterval(() => {
+                if (routeCoordinates.length === 0) return;
+                // Run during traffic OR emergency mode
+                if (currentMode !== 'traffic' && currentMode !== 'emergency') return;
+                const h = hospitals[selectedHospitalIdx];
+                if (!h) return;
+
+                // Check if ambulance already at hospital
+                const distToHosp = getDistanceKm(ambulancePos[0], ambulancePos[1], h.position[0], h.position[1]);
+                if (distToHosp < 0.03) {
+                    if (!ambulanceReachedHospital) {
+                        ambulanceReachedHospital = true;
+                        ambulancePos = [...h.position];
+                        ambulanceMarker.setLatLng(ambulancePos);
+                        addLog('Ambulance arrived at hospital', 'log-success');
+                        completeNavigation();
+                    }
+                    return;
+                }
+
+                // If drone reached hospital (traffic mode), move toward drone/hospital
+                if (droneHasReachedHospital && dronePos && currentMode === 'traffic') {
+                    const distToDrone = getDistanceKm(ambulancePos[0], ambulancePos[1], dronePos[0], dronePos[1]);
+                    if (distToDrone < 0.03) {
+                        if (!ambulanceReachedHospital) {
+                            ambulanceReachedHospital = true;
+                            ambulancePos = [...dronePos];
+                            ambulanceMarker.setLatLng(ambulancePos);
+                            addLog('Ambulance arrived at hospital', 'log-success');
+                            completeNavigation();
+                        }
+                        return;
+                    }
+                    const latD = (dronePos[0] - ambulancePos[0]) * 0.35;
+                    const lngD = (dronePos[1] - ambulancePos[1]) * 0.35;
+                    ambulancePos = [ambulancePos[0] + latD, ambulancePos[1] + lngD];
+                    ambulanceMarker.setLatLng(ambulancePos);
+
+                    // Keep drone marker on ambulance if docked
+                    if (droneDocked) droneMarker.setLatLng(ambulancePos);
+                    return;
+                }
+
+                // Normal route following (works in both traffic and emergency)
+                const target = routeCoordinates[ambulanceRouteIndex];
+                if (!target || ambulanceRouteIndex >= routeCoordinates.length - 1) {
+                    // Move directly to hospital
+                    const latD = (h.position[0] - ambulancePos[0]) * 0.35;
+                    const lngD = (h.position[1] - ambulancePos[1]) * 0.35;
+                    ambulancePos = [ambulancePos[0] + latD, ambulancePos[1] + lngD];
+                    ambulanceMarker.setLatLng(ambulancePos);
+
+                    if (droneDocked) droneMarker.setLatLng(ambulancePos);
+                    return;
+                }
+
+                const distToWp = getDistanceKm(ambulancePos[0], ambulancePos[1], target[0], target[1]);
+                if (distToWp < 0.05) {
+                    ambulanceRouteIndex = Math.min(ambulanceRouteIndex + 1, routeCoordinates.length - 1);
+                }
+
+                const latD = (target[0] - ambulancePos[0]) * 0.35;
+                const lngD = (target[1] - ambulancePos[1]) * 0.35;
+                ambulancePos = [ambulancePos[0] + latD, ambulancePos[1] + lngD];
+                ambulanceMarker.setLatLng(ambulancePos);
+
+                // Keep drone marker riding on ambulance if docked
+                if (droneDocked) droneMarker.setLatLng(ambulancePos);
+            }, 1000);
+        }
+
+        function stopDroneOnly() {
+            if (droneMovementInterval) { clearInterval(droneMovementInterval); droneMovementInterval = null; }
+            if (droneRouteLine && map) { map.removeLayer(droneRouteLine); droneRouteLine = null; }
+        }
+
+        function stopAmbulanceMovement() {
+            if (ambulanceMovementInterval) { clearInterval(ambulanceMovementInterval); ambulanceMovementInterval = null; }
+        }
+
+        function stopDroneMovement() {
+            stopDroneOnly();
+            stopAmbulanceMovement();
+        }
+
+        function completeNavigation() {
+            if (navigationComplete) return;
+            navigationComplete = true;
+            addLog('Navigation complete! Ambulance arrived at hospital.', 'log-success');
+
+            // Reset after 3 seconds
+            setTimeout(() => {
+                stopDroneMovement();
+                droneMarker.setOpacity(0);
+                droneDocked = false;
+                addLog('Drone recalled. Battery recharging.', 'log-success');
+                setMode('static');
+            }, 3000);
+        }
+
+        // Hook into setMode for map integration
+        const origSetMode = setMode;
+        setMode = function(mode) {
+            origSetMode(mode);
+            if (!map || !ambulanceMarker || !droneMarker) return;
+
+            if (mode === 'static') {
+                stopDroneMovement();
+                droneMarker.setOpacity(0);
+                droneMarker.setLatLng(ambulancePos);
+                droneDocked = false;
+            } else if (mode === 'traffic') {
+                droneDocked = false;
+                if (selectedHospitalIdx >= 0 && routeCoordinates.length > 0) {
+                    startDroneMovement();
+                } else {
+                    addLog('Select a hospital first to deploy drone', 'log-warn');
+                }
+            } else if (mode === 'emergency') {
+                // Stop drone movement only, keep ambulance going
+                stopDroneOnly();
+                droneMarker.setIcon(createDroneIcon(true));
+                droneMarker.setPopupContent('<b>TARS Drone</b><br>EMERGENCY - RTB');
+                droneMarker.setLatLng(ambulancePos);
+
+                // Ensure ambulance keeps moving to hospital
+                if (selectedHospitalIdx >= 0 && routeCoordinates.length > 0 && !ambulanceMovementInterval) {
+                    startAmbulanceMovement();
+                }
+            }
+        };
+
+        // ===================== LiDAR Visualization =====================
+        let lidarRings = [];
+        let obstacleMarkers = [];
+        let obstacleData = [];
+        let lidarInterval = null;
+
+        function startLidar() {
+            stopLidar();
+            document.getElementById('lidarStatus').style.display = 'block';
+            document.getElementById('trafficDirPanel').style.display = 'block';
+
+            // Spawn initial obstacles ahead of drone
+            spawnObstacles();
+
+            lidarInterval = setInterval(() => {
+                if (currentMode !== 'traffic') return;
+                updateLidarRings();
+                updateObstacles();
+                updateTrafficDirection();
+            }, 800);
+        }
+
+        function stopLidar() {
+            if (lidarInterval) { clearInterval(lidarInterval); lidarInterval = null; }
+            clearLidarVisuals();
+            document.getElementById('lidarStatus').style.display = 'none';
+            document.getElementById('trafficDirPanel').style.display = 'none';
+        }
+
+        function clearLidarVisuals() {
+            lidarRings.forEach(r => { if (map) map.removeLayer(r); });
+            lidarRings = [];
+            obstacleMarkers.forEach(m => { if (map) map.removeLayer(m); });
+            obstacleMarkers = [];
+            obstacleData = [];
+        }
+
+        function updateLidarRings() {
+            if (!map || !dronePos) return;
+            // Remove old rings
+            lidarRings.forEach(r => map.removeLayer(r));
+            lidarRings = [];
+
+            // 3 expanding rings centered on drone
+            for (let i = 0; i < 3; i++) {
+                const radius = 80 + i * 30;
+                const ring = L.marker(dronePos, {
+                    icon: L.divIcon({
+                        className: '',
+                        html: `<div class="lidar-ring lidar-ring-${i + 1}" style="width:${radius}px;height:${radius}px;margin-left:-${radius/2}px;margin-top:-${radius/2}px;"></div>`,
+                        iconSize: [0, 0]
+                    }),
+                    interactive: false,
+                    zIndexOffset: -100
+                }).addTo(map);
+                lidarRings.push(ring);
+            }
+        }
+
+        function spawnObstacles() {
+            obstacleData = [];
+            if (!dronePos || routeCoordinates.length === 0) return;
+
+            // Place 3-6 obstacles along the route ahead of the drone
+            const count = 3 + Math.floor(Math.random() * 4);
+            const startIdx = Math.max(droneRouteIndex + 2, 1);
+            const range = Math.min(routeCoordinates.length - startIdx, 30);
+            if (range < 2) return;
+
+            for (let i = 0; i < count; i++) {
+                const idx = startIdx + Math.floor(Math.random() * range);
+                const pt = routeCoordinates[idx];
+                if (!pt) continue;
+                // Offset slightly from route to simulate roadside obstacles
+                const offsetLat = (Math.random() - 0.5) * 0.001;
+                const offsetLng = (Math.random() - 0.5) * 0.001;
+                obstacleData.push({
+                    lat: pt[0] + offsetLat,
+                    lng: pt[1] + offsetLng,
+                    type: Math.random() > 0.5 ? 'vehicle' : 'obstacle',
+                    avoided: false
+                });
+            }
+        }
+
+        function updateObstacles() {
+            if (!map || !dronePos) return;
+            // Clear old markers
+            obstacleMarkers.forEach(m => map.removeLayer(m));
+            obstacleMarkers = [];
+
+            let detectedCount = 0;
+
+            obstacleData.forEach(ob => {
+                const dist = getDistanceKm(dronePos[0], dronePos[1], ob.lat, ob.lng);
+
+                // Only show obstacles within 500m of drone
+                if (dist > 0.5) return;
+
+                // Mark as avoided if drone passed it
+                if (dist < 0.03) {
+                    ob.avoided = true;
+                    return;
+                }
+                if (ob.avoided) return;
+
+                detectedCount++;
+                const size = dist < 0.15 ? 10 : 7;
+                const color = dist < 0.15 ? '#ef4444' : '#f59e0b';
+                const marker = L.marker([ob.lat, ob.lng], {
+                    icon: L.divIcon({
+                        className: '',
+                        html: `<div class="obstacle-marker-dot" style="width:${size}px;height:${size}px;background:${color};"></div>`,
+                        iconSize: [size, size],
+                        iconAnchor: [size/2, size/2]
+                    }),
+                    interactive: false,
+                    zIndexOffset: 800
+                }).addTo(map);
+                obstacleMarkers.push(marker);
+            });
+
+            // Respawn if all avoided
+            const remaining = obstacleData.filter(o => !o.avoided);
+            if (remaining.length === 0 && currentMode === 'traffic') {
+                spawnObstacles();
+            }
+
+            // Update LiDAR status display
+            document.getElementById('lidarObstacles').textContent = detectedCount + ' obstacle' + (detectedCount !== 1 ? 's' : '') + ' detected';
+            document.getElementById('lidarRange').textContent = detectedCount > 0 ? 'Avoiding ' + detectedCount : '360° Clear';
+        }
+
+        // ===================== Traffic Direction Signals =====================
+        let directionCycle = 0;
+
+        function updateTrafficDirection() {
+            if (currentMode !== 'traffic') return;
+            directionCycle++;
+            const leftEl = document.getElementById('dirLeft');
+            const rightEl = document.getElementById('dirRight');
+            const msgEl = document.getElementById('trafficDirMsg');
+
+            // Alternate left/right signaling every 2 ticks, with both active in between
+            const phase = directionCycle % 6;
+            if (phase < 2) {
+                // Signal LEFT
+                leftEl.className = 'traffic-dir-arrow active';
+                rightEl.className = 'traffic-dir-arrow inactive';
+                msgEl.textContent = '← MOVE LEFT — AMBULANCE APPROACHING';
+            } else if (phase < 4) {
+                // Signal RIGHT
+                leftEl.className = 'traffic-dir-arrow inactive';
+                rightEl.className = 'traffic-dir-arrow active';
+                msgEl.textContent = 'MOVE RIGHT — AMBULANCE APPROACHING →';
+            } else {
+                // Both active
+                leftEl.className = 'traffic-dir-arrow active';
+                rightEl.className = 'traffic-dir-arrow active';
+                msgEl.textContent = '← CLEAR ROAD — AMBULANCE APPROACHING →';
+            }
+        }
+
+        // Hook LiDAR into mode changes
+        const origSetMode2 = setMode;
+        setMode = function(mode) {
+            origSetMode2(mode);
+            if (mode === 'traffic') {
+                startLidar();
+            } else {
+                stopLidar();
+            }
+        };
+
+        // CSS for marker animations (injected once)
+        const markerStyle = document.createElement('style');
+        markerStyle.textContent = `
+            @keyframes ambPulse { 0%,100%{transform:translate(-50%,-50%) scale(1);opacity:1;} 50%{transform:translate(-50%,-50%) scale(1.2);opacity:0.5;} }
+            @keyframes drnRotate { from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+            @keyframes drnPulse { 0%,100%{transform:scale(1);opacity:1;} 50%{transform:scale(1.1);opacity:0.8;} }
+        `;
+        document.head.appendChild(markerStyle);
+
+        // Get location and init map
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => initMap(pos.coords.latitude, pos.coords.longitude),
+                () => initMap(fallbackPos[0], fallbackPos[1]),
+                { timeout: 5000 }
+            );
+        } else {
+            initMap(fallbackPos[0], fallbackPos[1]);
+        }
+    </script>
+
+    <!-- 3D Model Viewer Script -->
+    <script>
+    (function() {
+        const canvas = document.getElementById('modelCanvas');
+        const loadingEl = document.getElementById('modelLoading');
+        const pctEl = document.getElementById('modelPct');
+        const vertsEl = document.getElementById('modelVerts');
+        const trisEl = document.getElementById('modelTris');
+
+        if (!canvas || typeof THREE === 'undefined') return;
+
+        const container = document.getElementById('modelSection');
+        let w = container.clientWidth;
+        let h = container.clientHeight;
+
+        // Scene
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a0e17);
+        scene.fog = new THREE.FogExp2(0x0a0e17, 0.008);
+
+        // Camera
+        const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 1000);
+        camera.position.set(5, 4, 8);
+        camera.lookAt(0, 0, 0);
+
+        // Renderer
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.3;
+
+        // Controls
+        const controls = new THREE.OrbitControls(camera, canvas);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.2;
+        controls.minDistance = 2;
+        controls.maxDistance = 25;
+        controls.maxPolarAngle = Math.PI * 0.85;
+        controls.target.set(0, 0, 0);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404060, 0.4);
+        scene.add(ambientLight);
+
+        const hemiLight = new THREE.HemisphereLight(0x606080, 0x1a1a2e, 0.5);
+        scene.add(hemiLight);
+
+        const mainLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        mainLight.position.set(8, 12, 8);
+        mainLight.castShadow = true;
+        mainLight.shadow.mapSize.width = 1024;
+        mainLight.shadow.mapSize.height = 1024;
+        mainLight.shadow.camera.near = 0.5;
+        mainLight.shadow.camera.far = 50;
+        mainLight.shadow.camera.left = -10;
+        mainLight.shadow.camera.right = 10;
+        mainLight.shadow.camera.top = 10;
+        mainLight.shadow.camera.bottom = -10;
+        scene.add(mainLight);
+
+        const fillLight = new THREE.DirectionalLight(0x4488ff, 0.3);
+        fillLight.position.set(-5, 6, -5);
+        scene.add(fillLight);
+
+        const rimLight = new THREE.DirectionalLight(0xef4444, 0.25);
+        rimLight.position.set(-3, 2, 6);
+        scene.add(rimLight);
+
+        // Red accent point light
+        const accentLight = new THREE.PointLight(0xef4444, 0.5, 30);
+        accentLight.position.set(0, -2, 4);
+        scene.add(accentLight);
+
+        // Cyan underlight
+        const underLight = new THREE.PointLight(0x22d3ee, 0.3, 20);
+        underLight.position.set(0, -4, 0);
+        scene.add(underLight);
+
+        // Ground
+        const groundGeo = new THREE.PlaneGeometry(60, 60);
+        const groundMat = new THREE.MeshStandardMaterial({
+            color: 0x0d1321,
+            roughness: 0.95,
+            metalness: 0.05,
+        });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -3;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Grid
+        const gridHelper = new THREE.GridHelper(40, 40, 0x1a2236, 0x0f1520);
+        gridHelper.position.y = -2.99;
+        scene.add(gridHelper);
+
+        // Circular platform ring
+        const ringGeo = new THREE.RingGeometry(3.5, 3.7, 64);
+        const ringMat = new THREE.MeshBasicMaterial({
+            color: 0xef4444, transparent: true, opacity: 0.15, side: THREE.DoubleSide,
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = -2.98;
+        scene.add(ring);
+
+        const ringInner = new THREE.Mesh(
+            new THREE.RingGeometry(2.0, 2.1, 64),
+            new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.08, side: THREE.DoubleSide })
+        );
+        ringInner.rotation.x = -Math.PI / 2;
+        ringInner.position.y = -2.97;
+        scene.add(ringInner);
+
+        let droneMesh = null;
+        let droneMaterial = null;
+        let isWireframe = false;
+
+
+        // Smooth camera transition state
+        let camTarget = null;
+        let camLookTarget = null;
+        const CAM_LERP = 0.06;
+
+        function loadGeometry(geometry) {
+            geometry.computeVertexNormals();
+            geometry.center();
+
+            // Rotate geometry so drone lies flat (Z-up CAD to Y-up Three.js)
+            geometry.rotateX(-Math.PI / 2);
+
+            // Scale to fit
+            var bbox = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+            var size = new THREE.Vector3();
+            bbox.getSize(size);
+            var maxDim = Math.max(size.x, size.y, size.z);
+            var scale = 4.5 / maxDim;
+
+            droneMaterial = new THREE.MeshPhysicalMaterial({
+                color: 0x3a3a55,
+                metalness: 0.75,
+                roughness: 0.25,
+                clearcoat: 0.5,
+                clearcoatRoughness: 0.15,
+                envMapIntensity: 1.0,
+            });
+
+            if (droneMesh) { scene.remove(droneMesh); }
+            droneMesh = new THREE.Mesh(geometry, droneMaterial);
+            droneMesh.scale.set(scale, scale, scale);
+            droneMesh.castShadow = true;
+            droneMesh.receiveShadow = true;
+            scene.add(droneMesh);
+
+            // Update stats
+            var posAttr = geometry.attributes.position;
+            vertsEl.textContent = posAttr.count.toLocaleString();
+            trisEl.textContent = Math.floor(posAttr.count / 3).toLocaleString();
+
+            // Hide loading
+            loadingEl.style.display = 'none';
+        }
+
+        function showFilePicker() {
+            loadingEl.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;gap:12px;">' +
+                '<div style="font-size:0.8rem;color:#94a3b8;">Could not auto-load STL file</div>' +
+                '<label style="cursor:pointer;background:rgba(239,68,68,0.15);border:1px solid #ef4444;' +
+                'color:#ef4444;padding:8px 20px;border-radius:6px;font-size:0.75rem;font-family:Inter,sans-serif;' +
+                'letter-spacing:0.5px;text-transform:uppercase;transition:all 0.2s;"' +
+                ' onmouseover="this.style.background=\'rgba(239,68,68,0.25)\'"' +
+                ' onmouseout="this.style.background=\'rgba(239,68,68,0.15)\'">' +
+                'Select drone_3d.stl' +
+                '<input type="file" accept=".stl" style="display:none;" id="stlFileInput">' +
+                '</label>' +
+                '<div style="font-size:0.6rem;color:#64748b;">or run via local server: python3 -m http.server</div>' +
+                '</div>';
+            document.getElementById('stlFileInput').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                loadingEl.innerHTML = '<div class="model-spinner"></div>Reading file...<div class="model-pct">' + file.name + '</div>';
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    const loader = new THREE.STLLoader();
+                    const geometry = loader.parse(ev.target.result);
+                    loadGeometry(geometry);
+                };
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // Load STL
+        const loader = new THREE.STLLoader();
+        loader.load(
+            'drone_3d.stl',
+            function(geometry) {
+                loadGeometry(geometry);
+            },
+            function(xhr) {
+                if (xhr.total) {
+                    const pct = Math.round((xhr.loaded / xhr.total) * 100);
+                    pctEl.textContent = pct + '%';
+                }
+            },
+            function(err) {
+                console.warn('STL XHR load failed, showing file picker:', err);
+                showFilePicker();
+            }
+        );
+
+        // Animation
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+
+            // Smooth camera transition
+            if (camTarget) {
+                camera.position.lerp(camTarget, CAM_LERP);
+                if (camLookTarget) {
+                    controls.target.lerp(camLookTarget, CAM_LERP);
+                }
+                if (camera.position.distanceTo(camTarget) < 0.05) {
+                    camera.position.copy(camTarget);
+                    if (camLookTarget) controls.target.copy(camLookTarget);
+                    camTarget = null;
+                    camLookTarget = null;
+                }
+            }
+
+            controls.update();
+
+            if (droneMesh) {
+                // Gentle hover bob
+                droneMesh.position.y = Math.sin(t * 1.2) * 0.15;
+            }
+
+            // Subtle accent light pulse
+            accentLight.intensity = 0.4 + Math.sin(t * 2) * 0.1;
+            underLight.intensity = 0.25 + Math.sin(t * 1.5 + 1) * 0.08;
+
+            // Rotate ring
+            ring.rotation.z = t * 0.1;
+            ringInner.rotation.z = -t * 0.15;
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Resize handling
+        window.addEventListener('resize', function() {
+            w = container.clientWidth;
+            h = container.clientHeight;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        });
+
+        // Global control functions
+        window.toggle3DAutoRotate = function() {
+            controls.autoRotate = !controls.autoRotate;
+            document.getElementById('btnAutoRotate').classList.toggle('active', controls.autoRotate);
+        };
+
+        window.toggle3DWireframe = function() {
+            isWireframe = !isWireframe;
+            if (droneMaterial) {
+                droneMaterial.wireframe = isWireframe;
+            }
+            document.getElementById('btnWireframe').classList.toggle('active', isWireframe);
+        };
+
+        window.reset3DCamera = function() {
+            controls.autoRotate = true;
+            document.getElementById('btnAutoRotate').classList.add('active');
+            camTarget = new THREE.Vector3(5, 4, 8);
+            camLookTarget = new THREE.Vector3(0, 0, 0);
+            // Clear active view buttons
+            document.querySelectorAll('.view-btn').forEach(function(b) { b.classList.remove('active'); });
+        };
+
+        window.set3DView = function(view) {
+            const d = 8;
+            var pos;
+            switch (view) {
+                case 'top':    pos = new THREE.Vector3(0, d, 0.01); break;
+                case 'bottom': pos = new THREE.Vector3(0, -d, 0.01); break;
+                case 'front':  pos = new THREE.Vector3(0, 0.3, d); break;
+                case 'right':  pos = new THREE.Vector3(d, 0.3, 0); break;
+                case 'left':   pos = new THREE.Vector3(-d, 0.3, 0); break;
+                default: return;
+            }
+            camTarget = pos;
+            camLookTarget = new THREE.Vector3(0, 0, 0);
+
+            // Pause auto-rotate during view transition
+            controls.autoRotate = false;
+            document.getElementById('btnAutoRotate').classList.remove('active');
+
+            // Highlight active view button
+            document.querySelectorAll('.view-btn').forEach(function(b) { b.classList.remove('active'); });
+            event.target.classList.add('active');
+        };
+    })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TARS - Emergency Response Drone System</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Anton&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-dark: #0a0e17;
+            --bg-navy: #0d1321;
+            --bg-card: #111827;
+            --red: #ef4444;
+            --red-bright: #ff3b3b;
+            --red-glow: rgba(239, 68, 68, 0.5);
+            --red-dim: rgba(239, 68, 68, 0.15);
+            --cyan: #22d3ee;
+            --cyan-glow: rgba(34, 211, 238, 0.3);
+            --white: #ffffff;
+            --gray: #64748b;
+            --gray-light: #94a3b8;
+            --border: rgba(255, 255, 255, 0.08);
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-dark);
+            color: var(--white);
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-dark);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--red);
+            border-radius: 4px;
+        }
+
+        /* Ambient Effects */
+        .ambient {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .ambient::before {
+            content: '';
+            position: absolute;
+            top: -20%;
+            right: -10%;
+            width: 60%;
+            height: 60%;
+            background: radial-gradient(circle, var(--red-glow) 0%, transparent 60%);
+            filter: blur(120px);
+            opacity: 0.4;
+            animation: pulse 8s ease-in-out infinite;
+        }
+
+        .ambient::after {
+            content: '';
+            position: absolute;
+            bottom: -20%;
+            left: -10%;
+            width: 50%;
+            height: 50%;
+            background: radial-gradient(circle, var(--cyan-glow) 0%, transparent 60%);
+            filter: blur(100px);
+            opacity: 0.2;
+            animation: pulse 10s ease-in-out infinite reverse;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.4; }
+            50% { transform: scale(1.1); opacity: 0.6; }
+        }
+
+        /* Grid Overlay */
+        .grid-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Navigation */
+        nav {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            z-index: 1000;
+            padding: 1.5rem 4%;
+            background: transparent;
+        }
+
+        .nav-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo-icon {
+            width: 50px;
+            height: 50px;
+            position: relative;
+        }
+
+        .logo-icon svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .logo-text {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.75rem;
+            font-weight: 400;
+            letter-spacing: 0.1em;
+            color: var(--red);
+        }
+
+        .logo-sub {
+            font-size: 0.6rem;
+            color: var(--gray);
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 5rem;
+            list-style: none;
+        }
+
+        .nav-links a {
+            text-decoration: none;
+            color: #7a2e2e;
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 400;
+            letter-spacing: 0.15em;
+            transition: all 0.3s;
+            position: relative;
+            text-transform: uppercase;
+        }
+
+        .nav-links a:hover {
+            color: #c45c5c;
+        }
+
+        .nav-cta {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--white) !important;
+            padding: 0.875rem 2rem;
+            border-radius: 4px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 500;
+            letter-spacing: 0.05em;
+            transition: all 0.3s;
+        }
+
+        .nav-cta:hover {
+            border-color: var(--red);
+            box-shadow: 0 0 30px var(--red-glow), inset 0 0 20px var(--red-dim);
+        }
+
+        /* Container */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 4%;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Side Label */
+        .side-label {
+            position: fixed;
+            left: 2rem;
+            top: 50%;
+            transform: translateY(-50%);
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.7rem;
+            letter-spacing: 0.3em;
+            color: var(--gray);
+            z-index: 100;
+        }
+
+        .side-label span {
+            color: var(--red);
+        }
+
+        .side-label-right {
+            left: auto;
+            right: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            writing-mode: horizontal-tb;
+        }
+
+        .side-icon {
+            width: 40px;
+            height: 40px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--gray);
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .side-icon:hover {
+            border-color: var(--red);
+            color: var(--red);
+        }
+
+        .side-icon.active {
+            border-color: var(--red);
+            color: var(--red);
+            box-shadow: 0 0 20px var(--red-glow);
+        }
+
+        /* Drone Animations */
+        .drone-animation-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 3;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .flying-drone {
+            position: absolute;
+            filter: drop-shadow(0 0 15px var(--red-glow));
+        }
+
+        .flying-drone svg {
+            display: block;
+        }
+
+        /* Main drone - flies right to left */
+        .drone-1 {
+            width: 140px;
+            top: 18%;
+            animation: flyAcross1 12s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
+
+        @keyframes flyAcross1 {
+            0% { left: 110%; transform: translateY(0) rotate(2deg); }
+            20% { transform: translateY(-30px) rotate(-3deg); }
+            40% { transform: translateY(10px) rotate(2deg); }
+            60% { transform: translateY(-20px) rotate(-2deg); }
+            80% { transform: translateY(5px) rotate(1deg); }
+            100% { left: -20%; transform: translateY(-10px) rotate(-1deg); }
+        }
+
+        /* Second drone - flies left to right, lower */
+        .drone-2 {
+            width: 90px;
+            top: 55%;
+            animation: flyAcross2 16s cubic-bezier(0.3, 0, 0.2, 1) infinite;
+            animation-delay: -4s;
+            opacity: 0.7;
+        }
+
+        @keyframes flyAcross2 {
+            0% { left: -15%; transform: translateY(0) rotate(-2deg) scale(0.9); }
+            30% { transform: translateY(-20px) rotate(3deg) scale(1); }
+            50% { transform: translateY(15px) rotate(-1deg) scale(0.95); }
+            70% { transform: translateY(-10px) rotate(2deg) scale(1); }
+            100% { left: 110%; transform: translateY(5px) rotate(-2deg) scale(0.9); }
+        }
+
+        /* Third drone - fast diagonal fly-by */
+        .drone-3 {
+            width: 60px;
+            top: 35%;
+            animation: flyAcross3 8s linear infinite;
+            animation-delay: -2s;
+            opacity: 0.5;
+        }
+
+        @keyframes flyAcross3 {
+            0% { left: 110%; top: 25%; transform: rotate(5deg); }
+            100% { left: -10%; top: 45%; transform: rotate(-5deg); }
+        }
+
+        /* Motion trails */
+        .drone-trail {
+            position: absolute;
+            top: 50%;
+            right: 100%;
+            width: 200px;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--red));
+            transform: translateY(-50%);
+            opacity: 0.6;
+        }
+
+        .drone-trail.trail-2 {
+            width: 120px;
+            top: calc(50% + 6px);
+            opacity: 0.3;
+            height: 1px;
+        }
+
+        .drone-1 .drone-trail {
+            right: auto;
+            left: 100%;
+            background: linear-gradient(270deg, transparent, var(--red));
+        }
+
+        .drone-1 .drone-trail.trail-2 {
+            right: auto;
+            left: 100%;
+            background: linear-gradient(270deg, transparent, var(--red));
+        }
+
+        /* Speed lines */
+        .speed-lines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .speed-line {
+            position: absolute;
+            height: 1px;
+            background: linear-gradient(90deg, transparent 0%, var(--red) 50%, transparent 100%);
+            animation: speedLine 3s linear infinite;
+            opacity: 0;
+        }
+
+        .line-1 { top: 15%; width: 200px; animation-delay: 0s; }
+        .line-2 { top: 30%; width: 150px; animation-delay: 0.5s; }
+        .line-3 { top: 50%; width: 250px; animation-delay: 1s; }
+        .line-4 { top: 65%; width: 180px; animation-delay: 1.5s; }
+        .line-5 { top: 78%; width: 220px; animation-delay: 2s; }
+        .line-6 { top: 42%; width: 120px; animation-delay: 2.5s; }
+
+        @keyframes speedLine {
+            0% { left: 110%; opacity: 0; }
+            10% { opacity: 0.4; }
+            90% { opacity: 0.4; }
+            100% { left: -20%; opacity: 0; }
+        }
+
+        /* Scan line */
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, var(--red), transparent);
+            opacity: 0.3;
+            animation: scanDown 4s ease-in-out infinite;
+            box-shadow: 0 0 20px var(--red-glow);
+        }
+
+        @keyframes scanDown {
+            0% { top: -5%; }
+            100% { top: 105%; }
+        }
+
+        /* Red particles */
+        .red-particle {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: var(--red);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--red-glow);
+            animation: particleFly 6s linear infinite;
+            opacity: 0;
+        }
+
+        .p1 { top: 20%; animation-delay: 0s; }
+        .p2 { top: 35%; animation-delay: 0.8s; width: 3px; height: 3px; }
+        .p3 { top: 50%; animation-delay: 1.6s; }
+        .p4 { top: 65%; animation-delay: 2.4s; width: 5px; height: 5px; }
+        .p5 { top: 45%; animation-delay: 3.2s; width: 2px; height: 2px; }
+        .p6 { top: 25%; animation-delay: 4s; }
+        .p7 { top: 70%; animation-delay: 4.8s; width: 3px; height: 3px; }
+        .p8 { top: 15%; animation-delay: 5.6s; }
+
+        @keyframes particleFly {
+            0% { left: 110%; opacity: 0; transform: translateY(0); }
+            10% { opacity: 0.8; }
+            50% { transform: translateY(-20px); }
+            90% { opacity: 0.8; }
+            100% { left: -5%; opacity: 0; transform: translateY(10px); }
+        }
+
+        /* Hero Section */
+        .hero {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            position: relative;
+            padding: 0;
+        }
+
+        .hero-bg-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        .hero-bg-image img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
+        }
+
+        .hero-bg-image::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(
+                180deg,
+                rgba(10, 14, 23, 0.4) 0%,
+                transparent 30%,
+                transparent 70%,
+                rgba(10, 14, 23, 0.95) 100%
+            );
+        }
+
+        .hero-content {
+            text-align: center;
+            max-width: 900px;
+            position: absolute;
+            bottom: 10%;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2;
+            padding: 0 2rem;
+        }
+
+        .hero-text-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            z-index: 10;
+            text-align: center;
+            padding-bottom: 5%;
+        }
+
+        .hero-giant-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(6rem, 18vw, 16rem);
+            font-weight: 400;
+            line-height: 0.85;
+            color: rgba(100, 18, 18, 0.9);
+            letter-spacing: 0.05em;
+            text-shadow: 0 0 60px rgba(100, 18, 18, 0.3);
+            -webkit-text-stroke: 1.5px #6b2020;
+            paint-order: stroke fill;
+            margin-bottom: 0.25rem;
+        }
+
+        .hero-tagline {
+            font-family: 'Inter', sans-serif;
+            font-size: clamp(0.7rem, 1.5vw, 1rem);
+            font-weight: 500;
+            color: #8a3a3a;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            margin-bottom: 2rem;
+        }
+
+        .hero-bottom-cta {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 2rem;
+        }
+
+        .hero-label {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.7rem;
+            font-weight: 500;
+            color: var(--red);
+            text-transform: uppercase;
+            letter-spacing: 0.2em;
+            margin-bottom: 1.5rem;
+            display: block;
+        }
+
+        .hero-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(4rem, 12vw, 10rem);
+            font-weight: 400;
+            line-height: 0.9;
+            margin-bottom: 1.5rem;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            color: var(--red);
+            text-shadow: 0 0 60px var(--red-glow);
+        }
+
+        .hero-title .line-2 {
+            color: var(--red);
+        }
+
+        .hero-subtitle {
+            font-size: 1rem;
+            color: var(--gray-light);
+            margin-bottom: 2rem;
+            max-width: 500px;
+            margin-left: auto;
+            margin-right: auto;
+            line-height: 1.7;
+        }
+
+        .hero-subtitle strong {
+            color: var(--white);
+            font-weight: 600;
+        }
+
+        
+        /* CTA Button */
+        .cta-section-hero {
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        .cta-text {
+            font-size: 0.875rem;
+            color: var(--gray);
+            margin-bottom: 1.5rem;
+            max-width: 350px;
+        }
+
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 1rem;
+            background: transparent;
+            border: 1px solid #6b2020;
+            color: var(--white);
+            padding: 1rem 2.5rem;
+            border-radius: 4px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 500;
+            letter-spacing: 0.1em;
+            text-decoration: none;
+            text-transform: uppercase;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-primary::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(107, 32, 32, 0.15), transparent);
+            transition: left 0.5s;
+        }
+
+        .btn-primary:hover::before {
+            left: 100%;
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 0 40px rgba(107, 32, 32, 0.5), inset 0 0 20px rgba(107, 32, 32, 0.15);
+        }
+
+        .btn-text {
+            color: #8a3a3a;
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: color 0.3s;
+        }
+
+        .btn-text:hover {
+            color: #c45c5c;
+        }
+
+        /* Section Styles */
+        section {
+            padding: 8rem 0;
+            position: relative;
+            z-index: 1;
+        }
+
+        .section-header {
+            text-align: center;
+            margin-bottom: 4rem;
+        }
+
+        .section-label {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.7rem;
+            font-weight: 500;
+            color: var(--red);
+            text-transform: uppercase;
+            letter-spacing: 0.2em;
+            margin-bottom: 1rem;
+        }
+
+        .section-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(2.5rem, 6vw, 5rem);
+            font-weight: 400;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+        }
+
+        /* Features Grid */
+        .features {
+            background: linear-gradient(180deg, var(--bg-dark) 0%, var(--bg-navy) 100%);
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.5rem;
+        }
+
+        .feature-card {
+            background: rgba(17, 24, 39, 0.4);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 2.5rem;
+            transition: all 0.4s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .feature-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--red), transparent);
+            opacity: 0;
+            transition: opacity 0.4s;
+        }
+
+        .feature-card:hover {
+            border-color: rgba(239, 68, 68, 0.3);
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .feature-card:hover::before {
+            opacity: 1;
+        }
+
+        .feature-number {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1rem;
+            color: var(--red);
+            letter-spacing: 0.1em;
+            margin-bottom: 1.5rem;
+            opacity: 0.7;
+        }
+
+        .feature-card h3 {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.5rem;
+            font-weight: 400;
+            letter-spacing: 0.05em;
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+        }
+
+        .feature-card p {
+            color: var(--gray);
+            font-size: 0.9rem;
+            line-height: 1.7;
+        }
+
+        /* Stats Section */
+        .stats-section {
+            background: linear-gradient(180deg, var(--bg-dark) 0%, #101828 50%, var(--bg-navy) 100%);
+            padding: 5rem 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stats-section::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 600px;
+            height: 300px;
+            background: radial-gradient(ellipse, var(--red-glow) 0%, transparent 60%);
+            filter: blur(80px);
+            opacity: 0.3;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 2rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .stat-card {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 4.5rem;
+            font-weight: 400;
+            color: var(--white);
+            line-height: 1;
+            text-shadow: 0 0 40px var(--red-glow);
+        }
+
+        .stat-value span {
+            color: var(--red);
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--gray);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            margin-top: 0.75rem;
+        }
+
+        /* How It Works */
+        .how-it-works {
+            background: var(--bg-dark);
+        }
+
+        .steps-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 2rem;
+        }
+
+        .step-card {
+            text-align: center;
+            padding: 2rem;
+            position: relative;
+        }
+
+        .step-number {
+            width: 70px;
+            height: 70px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 1.5rem;
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.75rem;
+            font-weight: 400;
+            color: var(--red);
+            transition: all 0.3s;
+        }
+
+        .step-card:hover .step-number {
+            border-color: var(--red);
+            box-shadow: 0 0 40px var(--red-glow);
+            background: var(--red);
+            color: var(--white);
+        }
+
+        .step-card h3 {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 400;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            margin-bottom: 0.5rem;
+        }
+
+        .step-card p {
+            color: var(--gray);
+            font-size: 0.875rem;
+        }
+
+        /* CTA Section */
+        .cta-section {
+            background: linear-gradient(180deg, var(--bg-navy) 0%, #060a12 100%);
+            padding: 10rem 0;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .cta-section::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            height: 50%;
+            background: radial-gradient(ellipse at bottom, var(--red-glow) 0%, transparent 60%);
+            filter: blur(60px);
+            opacity: 0.3;
+        }
+
+        .cta-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(3rem, 8vw, 6rem);
+            font-weight: 400;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            margin-bottom: 1rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .cta-subtitle {
+            color: var(--gray);
+            font-size: 1rem;
+            margin-bottom: 2.5rem;
+            max-width: 400px;
+            margin-left: auto;
+            margin-right: auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Footer */
+        footer {
+            background: var(--bg-dark);
+            border-top: 1px solid var(--border);
+            padding: 2rem 0;
+        }
+
+        .footer-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .footer-links {
+            display: flex;
+            gap: 2rem;
+            list-style: none;
+        }
+
+        .footer-links a {
+            color: var(--gray);
+            text-decoration: none;
+            font-size: 0.8rem;
+            transition: color 0.3s;
+        }
+
+        .footer-links a:hover {
+            color: var(--red);
+        }
+
+        .footer-copy {
+            color: var(--gray);
+            font-size: 0.75rem;
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .side-label, .side-label-right {
+                display: none;
+            }
+
+            .features-grid, .steps-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .feature-row {
+                flex-wrap: wrap;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .nav-links {
+                display: none;
+            }
+
+            .features-grid, .steps-grid, .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .hero-title {
+                font-size: 3rem;
+            }
+
+            .feature-row {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .footer-content {
+                flex-direction: column;
+                gap: 1.5rem;
+                text-align: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="ambient"></div>
+    <div class="grid-overlay"></div>
+
+    <!-- Side Labels -->
+    <div class="side-label">
+        EMER<span>G</span>ENCY
+    </div>
+
+    <div class="side-label side-label-right">
+        <div class="side-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>
+            </svg>
+        </div>
+        <div class="side-icon active">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+            </svg>
+        </div>
+        <div class="side-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav>
+        <div class="nav-container">
+            <ul class="nav-links">
+                <li><a href="#features">Features</a></li>
+                <li><a href="#process">Process</a></li>
+                <li><a href="#stats">Impact</a></li>
+                <li><a href="#contact">Simulation</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <div class="hero-bg-image">
+            <img src="drone.png" alt="TARS Emergency Drone">
+        </div>
+
+        <!-- Animated Drone Layer -->
+        <div class="drone-animation-layer">
+            <div class="flying-drone drone-1">
+                <svg viewBox="0 0 120 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="60" cy="28" rx="18" ry="7" fill="#1a1a2e"/>
+                    <ellipse cx="60" cy="26" rx="14" ry="5.5" fill="#2d2d44"/>
+                    <rect x="20" y="24" width="30" height="4" rx="2" fill="#2d2d44" transform="rotate(-8 35 26)"/>
+                    <rect x="70" y="24" width="30" height="4" rx="2" fill="#2d2d44" transform="rotate(8 85 26)"/>
+                    <circle cx="15" cy="20" r="5" fill="#1a1a2e"/>
+                    <circle cx="105" cy="20" r="5" fill="#1a1a2e"/>
+                    <circle cx="15" cy="20" r="2.5" fill="var(--red)"><animate attributeName="opacity" values="1;0.3;1" dur="0.5s" repeatCount="indefinite"/></circle>
+                    <circle cx="105" cy="20" r="2.5" fill="var(--red)"><animate attributeName="opacity" values="0.3;1;0.3" dur="0.5s" repeatCount="indefinite"/></circle>
+                    <ellipse cx="15" cy="18" rx="12" ry="2.5" fill="rgba(239,68,68,0.2)"><animate attributeName="rx" values="12;10;12" dur="0.08s" repeatCount="indefinite"/></ellipse>
+                    <ellipse cx="105" cy="18" rx="12" ry="2.5" fill="rgba(239,68,68,0.2)"><animate attributeName="rx" values="10;12;10" dur="0.08s" repeatCount="indefinite"/></ellipse>
+                </svg>
+                <div class="drone-trail"></div>
+                <div class="drone-trail trail-2"></div>
+            </div>
+
+            <div class="flying-drone drone-2">
+                <svg viewBox="0 0 80 35" fill="none"><ellipse cx="40" cy="19" rx="12" ry="5" fill="#1a1a2e"/><ellipse cx="40" cy="18" rx="9" ry="3.5" fill="#2d2d44"/><rect x="12" y="16" width="20" height="3" rx="1.5" fill="#2d2d44" transform="rotate(-8 22 17.5)"/><rect x="48" y="16" width="20" height="3" rx="1.5" fill="#2d2d44" transform="rotate(8 58 17.5)"/><circle cx="8" cy="13" r="3.5" fill="#1a1a2e"/><circle cx="72" cy="13" r="3.5" fill="#1a1a2e"/><circle cx="8" cy="13" r="1.5" fill="var(--red)" opacity="0.8"><animate attributeName="opacity" values="0.8;0.2;0.8" dur="0.6s" repeatCount="indefinite"/></circle><circle cx="72" cy="13" r="1.5" fill="var(--red)" opacity="0.8"><animate attributeName="opacity" values="0.2;0.8;0.2" dur="0.6s" repeatCount="indefinite"/></circle></svg>
+                <div class="drone-trail"></div>
+            </div>
+
+            <div class="speed-lines">
+                <div class="speed-line line-1"></div>
+                <div class="speed-line line-2"></div>
+                <div class="speed-line line-3"></div>
+                <div class="speed-line line-4"></div>
+                <div class="speed-line line-5"></div>
+                <div class="speed-line line-6"></div>
+            </div>
+            <div class="scan-line"></div>
+            <div class="red-particle p1"></div>
+            <div class="red-particle p2"></div>
+            <div class="red-particle p3"></div>
+            <div class="red-particle p4"></div>
+            <div class="red-particle p5"></div>
+            <div class="red-particle p6"></div>
+        </div>
+
+        <!-- Hero Text Overlay -->
+        <div class="hero-text-overlay">
+            <h1 class="hero-giant-title">T.A.R.S.</h1>
+            <p class="hero-tagline">TRAFFIC AVOIDANCE ROUTING SYSTEM</p>
+            <div class="hero-bottom-cta">
+                <a href="drone-app.html" class="btn-primary">
+                    Get Started
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                    </svg>
+                </a>
+                <a href="#process" class="btn-text">Learn More</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features" id="features">
+        <div class="container">
+            <div class="section-header">
+                <h2 class="section-title">Why TARS Stands Out</h2>
+            </div>
+
+            <div class="features-grid">
+                <div class="feature-card">
+                    <span class="feature-number">// 01</span>
+                    <h3>LiDAR Sensors</h3>
+                    <p>Advanced Light Detection and Ranging creates precise 3D maps, detecting obstacles with millimeter accuracy for safe navigation.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-number">// 02</span>
+                    <h3>Traffic Flaggers</h3>
+                    <p>Intelligent LED systems communicate clear directional signals, guiding traffic flow and ensuring efficient lane clearance.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-number">// 03</span>
+                    <h3>Smart Siren System</h3>
+                    <p>120dB directional sirens with automatic volume adjustment based on traffic density and environmental conditions.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- How It Works -->
+    <section class="how-it-works" id="process">
+        <div class="container">
+            <div class="section-header">
+                <h2 class="section-title">How It Works</h2>
+            </div>
+
+            <div class="steps-grid">
+                <div class="step-card">
+                    <div class="step-number">01</div>
+                    <h3>Dispatch</h3>
+                    <p>Auto-launches when ambulance is dispatched</p>
+                </div>
+                <div class="step-card">
+                    <div class="step-number">02</div>
+                    <h3>Analyze</h3>
+                    <p>AI cameras scan and analyze traffic ahead</p>
+                </div>
+                <div class="step-card">
+                    <div class="step-number">03</div>
+                    <h3>Clear</h3>
+                    <p>Sirens and flags guide drivers to move</p>
+                </div>
+                <div class="step-card">
+                    <div class="step-number">04</div>
+                    <h3>Optimize</h3>
+                    <p>ML suggests fastest route in real-time</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Stats Section -->
+    <section class="stats-section" id="stats">
+        <div class="container">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value">40<span>%</span></div>
+                    <div class="stat-label">Faster Response</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">85<span>%</span></div>
+                    <div class="stat-label">Route Clearance</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">1<span>km</span></div>
+                    <div class="stat-label">Range Ahead</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">24<span>/7</span></div>
+                    <div class="stat-label">Availability</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA Section -->
+    <section class="cta-section" id="contact">
+        <div class="container">
+            <h2 class="cta-title">Ready to Transform<br>Emergency Response?</h2>
+            <p class="cta-subtitle">Partner with TARS to bring cutting-edge drone technology to your fleet.</p>
+            <a href="#" class="btn-primary">Get In Touch</a>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="logo">
+                    <div class="logo-icon" style="width: 30px; height: 30px;">
+                        <svg viewBox="0 0 50 50" fill="none">
+                            <rect x="5" y="5" width="40" height="40" rx="10" fill="#111827" stroke="#ef4444" stroke-width="1"/>
+                            <circle cx="25" cy="20" r="6" fill="#ef4444"/>
+                        </svg>
+                    </div>
+                    <div class="logo-text" style="font-size: 1rem;">TARS</div>
+                </div>
+                <ul class="footer-links">
+                    <li><a href="#features">Features</a></li>
+                    <li><a href="#process">Process</a></li>
+                    <li><a href="#stats">Impact</a></li>
+                    <li><a href="#contact">Contact</a></li>
+                </ul>
+                <p class="footer-copy">&copy; 2028 TARS. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Smooth scroll
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            });
+        });
+    </script>
+</body>
+</html>
